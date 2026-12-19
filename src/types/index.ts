@@ -1,0 +1,66 @@
+import type { TextStyle } from 'react-native';
+
+export type ThemeName = 'light' | 'dark';
+export type TaskStatus = 'todo' | 'in-progress' | 'completed';
+
+export interface ThemeColors {
+  background: string;
+  surface: string;
+  primary: string;
+  primarySoft: string;
+  accent: string;
+  onPrimary: string;
+  onAccent: string;
+  text: string;
+  textSecondary: string;
+  border: string;
+}
+
+export interface ThemeSpacing {
+  xs: number;
+  sm: number;
+  md: number;
+  lg: number;
+  xl: number;
+  xxl: number;
+}
+
+export interface ThemeRadius {
+  sm: number;
+  md: number;
+  lg: number;
+  xl: number;
+  full: number;
+}
+
+export interface ThemeTextStyle {
+  fontSize: number;
+  lineHeight: number;
+  fontWeight: TextStyle['fontWeight'];
+  letterSpacing?: number;
+}
+
+export interface ThemeTypography {
+  display: ThemeTextStyle;
+  largeTitle: ThemeTextStyle;
+  title: ThemeTextStyle;
+  heading: ThemeTextStyle;
+  body: ThemeTextStyle;
+  bodyStrong: ThemeTextStyle;
+  label: ThemeTextStyle;
+  caption: ThemeTextStyle;
+  metric: ThemeTextStyle;
+}
+
+export interface ThemeShadows {
+  card: string;
+  raised: string;
+}
+
+export interface Theme {
+  colors: ThemeColors;
+  spacing: ThemeSpacing;
+  radius: ThemeRadius;
+  typography: ThemeTypography;
+  shadows: ThemeShadows;
+}

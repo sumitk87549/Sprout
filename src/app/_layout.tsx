@@ -1,0 +1,37 @@
+import { Stack } from 'expo-router';
+import { ThemeProvider, DarkTheme, DefaultTheme } from 'expo-router/react-navigation';
+import { StatusBar } from 'expo-status-bar';
+import { useColorScheme } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { useTheme } from '@/theme';
+
+export default function RootLayout() {
+  const colorScheme = useColorScheme();
+  const theme = useTheme();
+
+  return (
+    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+      <SafeAreaProvider>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: theme.colors.background },
+          }}>
+          <Stack.Screen
+            name="timer"
+            options={{
+              headerBackTitle: 'Today',
+              headerShown: true,
+              headerStyle: { backgroundColor: theme.colors.background },
+              headerTintColor: theme.colors.text,
+              headerTitleStyle: { color: theme.colors.text },
+              title: 'Focus Timer',
+            }}
+          />
+        </Stack>
+        <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
+      </SafeAreaProvider>
+    </ThemeProvider>
+  );
+}
