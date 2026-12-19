@@ -1,4 +1,10 @@
-import { DATABASE_VERSION, FOCUS_SESSIONS_SCHEMA_SQL } from '../schema';
+import {
+  COMPLETION_ATTACHMENTS_SCHEMA_SQL,
+  DATABASE_VERSION,
+  FOCUS_SESSIONS_SCHEMA_SQL,
+  TASKS_SCHEMA_SQL,
+  TASK_COMPLETIONS_SCHEMA_SQL,
+} from '../schema';
 
 describe('focus session schema', () => {
   it('creates the focus_sessions table with timestamp-based fields', () => {
@@ -26,7 +32,36 @@ describe('focus session schema', () => {
     expect(FOCUS_SESSIONS_SCHEMA_SQL).toContain("WHERE status IN ('running', 'paused')");
   });
 
-  it('uses the initial schema version', () => {
-    expect(DATABASE_VERSION).toBe(1);
+  it('uses the Phase 3 schema version', () => {
+    expect(DATABASE_VERSION).toBe(2);
+  });
+});
+
+describe('phase 3 schema', () => {
+  it('creates persistent tasks with status checks and indexes', () => {
+    expect(TASKS_SCHEMA_SQL).toContain('CREATE TABLE IF NOT EXISTS tasks');
+    expect(TASKS_SCHEMA_SQL).toContain("status IN ('open', 'completed', 'archived')");
+    expect(TASKS_SCHEMA_SQL).toContain('idx_tasks_status');
+    expect(TASKS_SCHEMA_SQL).toContain('idx_tasks_created_at');
+  });
+
+  it('creates completion history with title snapshots and task foreign keys', () => {
+    expect(TASK_COMPLETIONS_SCHEMA_SQL).toContain('CREATE TABLE IF NOT EXISTS task_completions');
+    expect(TASK_COMPLETIONS_SCHEMA_SQL).toContain('task_title_snapshot TEXT NOT NULL');
+    expect(TASK_COMPLETIONS_SCHEMA_SQL).toContain('REFERENCES tasks(id) ON DELETE RESTRICT');
+    expect(TASK_COMPLETIONS_SCHEMA_SQL).toContain('idx_task_completions_task_id');
+    expect(TASK_COMPLETIONS_SCHEMA_SQL).toContain('idx_task_completions_completed_at');
+  });
+
+  it('creates attachment metadata with completion foreign keys and ordering', () => {
+    expect(COMPLETION_ATTACHMENTS_SCHEMA_SQL).toContain(
+      'CREATE TABLE IF NOT EXISTS completion_attachments',
+    );
+    expect(COMPLETION_ATTACHMENTS_SCHEMA_SQL).toContain(
+      'REFERENCES task_completions(id) ON DELETE CASCADE',
+    );
+    expect(COMPLETION_ATTACHMENTS_SCHEMA_SQL).toContain('local_uri TEXT NOT NULL');
+    expect(COMPLETION_ATTACHMENTS_SCHEMA_SQL).toContain('sort_order INTEGER NOT NULL');
+    expect(COMPLETION_ATTACHMENTS_SCHEMA_SQL).toContain('idx_completion_attachments_sort_order');
   });
 });

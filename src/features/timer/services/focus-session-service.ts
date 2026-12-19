@@ -1,7 +1,11 @@
 import { randomUUID } from 'expo-crypto';
 
 import { getLocalDayRange } from '@/lib/date';
-import type { FocusSessionDaySummary, FocusSessionRecord } from '@/types';
+import type {
+  FocusSessionDaySummary,
+  FocusSessionRecord,
+  TaskFocusSummary,
+} from '@/types';
 
 import {
   createFocusSession,
@@ -36,11 +40,17 @@ export interface FocusSessionService {
   resumeSession(id: string): Promise<FocusSessionRecord>;
   stopSession(id: string): Promise<FocusSessionRecord>;
   getDaySummary(day: Date): Promise<FocusSessionDaySummary>;
+  listSessionsForTask(taskId: string, limit?: number): Promise<FocusSessionRecord[]>;
+  getTaskFocusSummary(taskId: string): Promise<TaskFocusSummary>;
 }
 
 export function createFocusSessionService(
   repository: FocusSessionRepository,
-  options: { clock?: TimerClock; createId?: () => string } = {},
+  options: {
+    clock?: TimerClock;
+    createId?: () => string;
+    assertTaskCanStartFocus?: (taskId: string) => Promise<void>;
+  } = {},
 ): FocusSessionService {
   const clock = options.clock ?? systemTimerClock;
   const createId = options.createId ?? randomUUID;
@@ -60,6 +70,9 @@ export function createFocusSessionService(
       const taskTitle = input.taskTitle.trim();
       if (!taskTitle) {
         throw new Error('A task title is required to start a focus session.');
+      }
+      if (input.taskId) {
+        await options.assertTaskCanStartFocus?.(input.taskId);
       }
 
       const session = createFocusSession({
@@ -109,6 +122,23 @@ export function createFocusSessionService(
         focusedMs,
         sessionCount: sessions.length,
         recentSessions: sessions.slice(0, 5),
+      };
+    },
+
+    listSessionsForTask: (taskId, limit) => repository.listSessionsForTask(taskId, limit),
+
+    async getTaskFocusSummary(taskId) {
+      const sessions = await repository.listSessionsForTask(taskId, 100);
+      const nowMs = clock();
+      const focusedMs = sessions.reduce(
+        (total, session) => total + getFocusSessionElapsedMs(session, nowMs),
+        0,
+      );
+
+      return {
+        focusedMs,
+        sessionCount: sessions.length,
+        sessions,
       };
     },
   };

@@ -41,11 +41,13 @@ export function useFocusSessionController({
   clock = systemTimerClock,
   taskId = null,
   taskTitle = '',
+  canStartTask = true,
 }: {
   service: FocusSessionService | null;
   clock?: TimerClock;
   taskId?: string | null;
   taskTitle?: string;
+  canStartTask?: boolean;
 }): FocusSessionController {
   const [session, setSession] = useState<FocusSessionRecord | null>(null);
   const [nowMs, setNowMs] = useState(() => clock());
@@ -145,6 +147,7 @@ export function useFocusSessionController({
   const start = useCallback(async () => {
     if (
       !service ||
+      !canStartTask ||
       !taskTitle.trim() ||
       (visibleSession && isActiveFocusSession(visibleSession))
     ) {
@@ -152,7 +155,7 @@ export function useFocusSessionController({
     }
 
     await runAction('start', () => service.startSession({ taskId, taskTitle }));
-  }, [runAction, service, taskId, taskTitle, visibleSession]);
+  }, [canStartTask, runAction, service, taskId, taskTitle, visibleSession]);
 
   const pause = useCallback(async () => {
     if (!service || visibleSession?.status !== 'running') {
@@ -183,6 +186,7 @@ export function useFocusSessionController({
   const isLoading = service ? loading : false;
   const visibleError = service ? error : 'The local database is unavailable.';
   const canStart =
+    canStartTask &&
     !isLoading &&
     pendingAction !== 'start' &&
     (!visibleSession || visibleSession.status === 'stopped') &&

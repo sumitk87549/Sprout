@@ -34,6 +34,8 @@ function serviceWith(activeSession: FocusSessionRecord | null): FocusSessionServ
     resumeSession: jest.fn(),
     stopSession: jest.fn(),
     getDaySummary: jest.fn(),
+    listSessionsForTask: jest.fn(async () => []),
+    getTaskFocusSummary: jest.fn(async () => ({ focusedMs: 0, sessionCount: 0, sessions: [] })),
   };
 }
 

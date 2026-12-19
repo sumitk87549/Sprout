@@ -9,11 +9,15 @@ import { useFocusSessionController } from './hooks/use-focus-session-controller'
 import { useFocusSessionService } from './hooks/use-focus-session-service';
 import type { FocusSessionService } from './services/focus-session-service';
 import type { TimerClock } from './domain/focus-session';
+import { useTaskRecord } from '@/features/tasks/hooks/use-task-record';
+import { canStartFocusForTask, taskStatusLabel } from '@/features/tasks/domain/task';
+import type { TaskService } from '@/features/tasks/services/task-service';
 
 interface TimerScreenProps {
   taskId?: string | null;
   taskTitle?: string;
   service?: FocusSessionService;
+  taskService?: TaskService | null;
   clock?: TimerClock;
 }
 
@@ -34,23 +38,38 @@ export function TimerScreen({
   taskId = null,
   taskTitle = '',
   service,
+  taskService,
   clock,
 }: TimerScreenProps) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const databaseService = useFocusSessionService(service);
+  const { task: selectedTaskRecord, loading: selectedTaskLoading, serviceAvailable: taskServiceAvailable } =
+    useTaskRecord({ taskId, service: taskService ?? null });
+  const canStartTask = !taskId
+    ? true
+    : !taskServiceAvailable || selectedTaskRecord === null
+      ? false
+      : canStartFocusForTask(selectedTaskRecord.status);
   const controller = useFocusSessionController({
     service: databaseService,
     clock,
     taskId,
     taskTitle,
+    canStartTask,
   });
 
   const timerSize = Math.min(width - theme.spacing.xl * 2, 280);
   const busy = controller.pendingAction !== null;
   const loading = controller.loading || busy;
-  const displayTaskTitle = controller.session?.taskTitle ?? taskTitle.trim();
+  const displayTaskTitle = controller.session?.taskTitle ?? selectedTaskRecord?.title ?? taskTitle.trim();
   const currentStateLabel = stateLabel(controller.state);
+  const taskGateMessage =
+    taskId && taskServiceAvailable && !selectedTaskLoading && selectedTaskRecord
+      ? canStartFocusForTask(selectedTaskRecord.status)
+        ? null
+        : `This task is ${taskStatusLabel(selectedTaskRecord.status).toLowerCase()}. Reopen it before starting a new focus session.`
+      : null;
 
   const confirmStop = () => {
     Alert.alert('Stop focus session?', 'This saves the session to your local history.', [
@@ -89,6 +108,11 @@ export function TimerScreen({
         <Text style={[theme.typography.caption, { color: theme.colors.textSecondary }]}>
           {currentStateLabel} · saved locally
         </Text>
+        {taskGateMessage ? (
+          <Text style={[theme.typography.caption, { color: theme.colors.textSecondary }]}>
+            {taskGateMessage}
+          </Text>
+        ) : null}
       </View>
 
       <View

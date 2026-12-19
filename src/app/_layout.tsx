@@ -21,6 +21,50 @@ export default function RootLayout() {
               contentStyle: { backgroundColor: theme.colors.background },
             }}>
             <Stack.Screen
+              name="task/new"
+              options={{
+                headerBackTitle: 'Today',
+                headerShown: true,
+                headerStyle: { backgroundColor: theme.colors.background },
+                headerTintColor: theme.colors.text,
+                headerTitleStyle: { color: theme.colors.text },
+                title: 'New Task',
+              }}
+            />
+            <Stack.Screen
+              name="task/details"
+              options={{
+                headerBackTitle: 'Back',
+                headerShown: true,
+                headerStyle: { backgroundColor: theme.colors.background },
+                headerTintColor: theme.colors.text,
+                headerTitleStyle: { color: theme.colors.text },
+                title: 'Task',
+              }}
+            />
+            <Stack.Screen
+              name="task/edit"
+              options={{
+                headerBackTitle: 'Back',
+                headerShown: true,
+                headerStyle: { backgroundColor: theme.colors.background },
+                headerTintColor: theme.colors.text,
+                headerTitleStyle: { color: theme.colors.text },
+                title: 'Edit Task',
+              }}
+            />
+            <Stack.Screen
+              name="task/complete"
+              options={{
+                headerBackTitle: 'Back',
+                headerShown: true,
+                headerStyle: { backgroundColor: theme.colors.background },
+                headerTintColor: theme.colors.text,
+                headerTitleStyle: { color: theme.colors.text },
+                title: 'Complete Task',
+              }}
+            />
+            <Stack.Screen
               name="timer"
               options={{
                 headerBackTitle: 'Today',

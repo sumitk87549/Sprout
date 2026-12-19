@@ -74,3 +74,17 @@ export function formatFocusedDuration(elapsedMs: number): string {
   }
   return `${hours}h ${minutes}m`;
 }
+
+export function formatTimestamp(isoTimestamp: string): string {
+  const date = new Date(isoTimestamp);
+  if (Number.isNaN(date.getTime())) {
+    return isoTimestamp;
+  }
+  return date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}

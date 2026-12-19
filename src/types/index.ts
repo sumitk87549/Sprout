@@ -1,8 +1,46 @@
 import type { TextStyle } from 'react-native';
 
 export type ThemeName = 'light' | 'dark';
-export type TaskStatus = 'todo' | 'in-progress' | 'completed';
+export type TaskStatus = 'open' | 'completed' | 'archived';
 export type FocusSessionStatus = 'running' | 'paused' | 'stopped';
+
+export interface TaskRecord {
+  id: string;
+  title: string;
+  description: string | null;
+  status: TaskStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TaskCompletionAttachment {
+  id: string;
+  completionId: string;
+  localUri: string;
+  originalFilename: string | null;
+  mimeType: string;
+  fileSizeBytes: number;
+  width: number;
+  height: number;
+  sortOrder: number;
+  createdAt: string;
+}
+
+export interface TaskCompletionRecord {
+  id: string;
+  taskId: string;
+  taskTitleSnapshot: string;
+  note: string | null;
+  completedAt: string;
+  createdAt: string;
+  attachments: TaskCompletionAttachment[];
+}
+
+export interface TaskFocusSummary {
+  focusedMs: number;
+  sessionCount: number;
+  sessions: FocusSessionRecord[];
+}
 
 export interface FocusSessionRecord {
   id: string;

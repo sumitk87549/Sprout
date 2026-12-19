@@ -63,13 +63,19 @@ Explicitly out of scope for this phase: task completion, completion notes, photo
 
 ## Phase 3 — Task model and completion workflow
 
-Planned scope:
+**Status:** Implemented; validated with TypeScript, ESLint, Jest/RNTL, Expo Doctor, and Expo exports. Camera/gallery and process-restart behavior were not verified on physical devices.
 
-- Introduce local task persistence and task CRUD/selection.
-- Replace remaining Today mock tasks with repository-backed tasks.
-- Add completion notes and optional photographic proof.
-- Save completed sessions to history and add history/session detail views.
-- Connect focus sessions to real task completion without treating a stopped timer as completion.
+Scope:
+
+- Add SQLite schema version 2 with `tasks`, `task_completions`, and `completion_attachments` tables, indexes, foreign keys, and non-destructive migrations.
+- Implement task domain validation/status rules plus typed task, completion, and attachment repositories/services.
+- Add task create/edit/details/archive/reopen flows and repository-backed Today open/completed task lists.
+- Add a dedicated completion workflow with optional note, up to three processed JPEG proofs, explicit Save Completion, and active-timer warning.
+- Store processed photos in app-owned `Documents/Sprout/completion-evidence/{completionId}/` storage and compensate file cleanup when database writes fail.
+- Gate new focus sessions to open tasks only while preserving timestamp-based timer recovery.
+- Add domain, repository, service, evidence-storage, screen, Today, and timer-gating tests.
+
+Explicitly out of scope for this phase: authentication, backend sync, calendar/profile history integration, notifications, social/community features, and destructive task deletion.
 
 ## Phase 4 — Profile and calendar data integration
 
@@ -93,4 +99,4 @@ This phase requires a backend and explicit product/security approval before impl
 
 ## Current implementation status
 
-Phases 0, 0.1, 1, and 2 are implemented. The app has a coherent mobile UI for Today, Calendar, Profile, and a persistent count-up focus timer. Focus sessions and Today focus summaries are real local data; task completion, calendar activity, and profile statistics remain intentionally mocked until later phases.
+Phases 0, 0.1, 1, 2, and 3 are implemented. The app has a coherent mobile UI for Today, Calendar, Profile, task management/completion, and a persistent count-up focus timer. Focus sessions, tasks, completions, and local photo evidence are real on-device data; calendar activity and profile statistics remain intentionally mocked until later phases.

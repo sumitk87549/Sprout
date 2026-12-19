@@ -20,22 +20,23 @@ Future versions may add community-based task tracking, shared goals, social acco
 
 ## Current status
 
-Phase 2 adds a working count-up focus timer with local persistence:
+Phase 3 adds persistent local tasks, explicit completion records, optional notes, and up to three local photo proofs:
 
 - Expo SDK 58 with React Native and TypeScript strict mode.
 - Expo Router navigation under `src/app`.
 - Native bottom tabs for Today, Calendar, and Profile.
-- A dedicated Focus Timer screen outside the tab bar with Start/Pause/Resume/Stop controls and stop confirmation.
-- `expo-sqlite` persistence for `focus_sessions` with versioned migrations and one-active-session enforcement.
-- Timestamp-based elapsed-time domain logic that survives backgrounding and app restarts.
-- Real Today focused-time/session summaries and recent sessions; task completion stats remain mocked.
+- Persistent SQLite `tasks`, `task_completions`, and `completion_attachments` tables with versioned migrations.
+- Task create/edit/details/archive/reopen flows and repository-backed Today task lists.
+- A dedicated completion workflow with an optional note and up to three camera/gallery photos stored in app-owned documents storage.
+- A working count-up focus timer backed by local `focus_sessions` persistence; completed/archived tasks cannot start new sessions until reopened.
+- Real Today focused-time/session summaries, recent sessions, open tasks, completed tasks, and completions-today count.
 - Light and dark Sprout theme tokens for color, typography, spacing, radii, and shadows.
 - Reusable screen, button, card, task, stat, section, and empty-state components.
-- Feature modules for Today, Timer, Calendar, and Profile.
+- Feature modules for Today, Timer, Tasks, Calendar, and Profile.
 - Jest 30, `jest-expo`, and React Native Testing Library test coverage.
 - Project documentation and agent instructions.
 
-Task completion, notes, photo proof, task CRUD, authentication, calendar/profile history, and backend sync are not implemented yet. Persistence is local-first.
+Authentication, backend sync, calendar/profile history integration, notifications, and social/community features are not implemented yet. Persistence and photo evidence are local-first and on-device.
 
 ## Technology stack
 
@@ -45,8 +46,9 @@ Task completion, notes, photo proof, task CRUD, authentication, calendar/profile
 - TypeScript `~6.0.3` with strict mode
 - Expo Router `~58.1.1`
 - Jest `30.5.2`, `jest-expo` `~58.0.17`, and React Native Testing Library for tests
-- `expo-sqlite` `~58.0.19` for local focus-session persistence
-- `expo-crypto` `~58.0.9` for session UUIDs
+- `expo-sqlite` `~58.0.19` for local persistence
+- `expo-crypto` `~58.0.9` for UUID generation
+- `expo-image-picker` `~58.0.10`, `expo-image-manipulator` `~58.0.16`, and `expo-file-system` `~58.0.18` for local photo evidence
 - npm
 
 ## Prerequisites
@@ -107,9 +109,9 @@ npx expo-doctor
 ├── assets/                  # App icons and splash assets
 ├── docs/                    # Architecture, roadmap, and product UX documentation
 ├── src/
-│   ├── app/                 # Expo Router root stack, tabs, and timer route
+│   ├── app/                 # Expo Router root stack, tabs, timer, and task routes
 │   ├── components/          # Reusable UI components
-│   ├── features/            # Feature screens, timer domain/services, and mock data
+│   ├── features/            # Feature screens, domain logic, services, hooks, and mock data
 │   ├── lib/                 # Date/calendar utilities and the SQLite database module
 │   ├── theme/               # Theme tokens and theme selection
 │   ├── types/               # Shared TypeScript types

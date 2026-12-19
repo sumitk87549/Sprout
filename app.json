@@ -37,7 +37,15 @@
           "imageWidth": 76
         }
       ],
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Sprout uses photos you choose as completion proof. Photos stay on this device.",
+          "cameraPermission": "Sprout uses the camera only when you take a photo as completion proof.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

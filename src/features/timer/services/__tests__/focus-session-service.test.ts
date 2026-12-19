@@ -44,6 +44,13 @@ class InMemoryFocusSessionRepository implements FocusSessionRepository {
     return limit === undefined ? sessions : sessions.slice(0, limit);
   }
 
+  async listSessionsForTask(taskId: string, limit = 100): Promise<FocusSessionRecord[]> {
+    return [...this.sessions.values()]
+      .filter((session) => session.taskId === taskId)
+      .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
+      .slice(0, limit);
+  }
+
   async createSession(session: FocusSessionRecord): Promise<void> {
     const activeSession = await this.getActiveSession();
     if (activeSession) {

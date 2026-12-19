@@ -19,15 +19,32 @@ import {
 import { useTheme } from '@/theme';
 
 import { useTodayFocusData } from './hooks/use-today-focus-data';
-import { taskCompletionPreview, todayTasks, type TodayTask } from './mock-data';
 import { RecentSessionRow } from './recent-session-row';
+import { useTodayTasks } from '@/features/tasks/hooks/use-today-tasks';
+import type { TaskRecord } from '@/types';
+import type { TaskCompletionService } from '@/features/tasks/services/completion-service';
+import type { TaskService } from '@/features/tasks/services/task-service';
 
 interface TodayScreenProps {
   now?: Date;
   refreshKey?: number;
+  taskService?: TaskService | null;
+  completionService?: TaskCompletionService | null;
 }
 
-export function TodayScreen({ now, refreshKey = 0 }: TodayScreenProps) {
+function taskMeta(task: TaskRecord): string | undefined {
+  if (!task.description) {
+    return undefined;
+  }
+  return task.description.length > 80 ? `${task.description.slice(0, 77)}…` : task.description;
+}
+
+export function TodayScreen({
+  now,
+  refreshKey = 0,
+  taskService,
+  completionService,
+}: TodayScreenProps) {
   const router = useRouter();
   const theme = useTheme();
   const [fallbackNow] = useState(() => new Date());
@@ -36,10 +53,16 @@ export function TodayScreen({ now, refreshKey = 0 }: TodayScreenProps) {
     day: currentNow,
     refreshKey,
   });
+  const tasks = useTodayTasks({
+    day: currentNow,
+    refreshKey,
+    taskService,
+    completionService,
+  });
 
-  const selectedTask = todayTasks.find((task) => task.status === 'in-progress') ?? todayTasks[0];
+  const selectedTask = tasks.openTasks[0] ?? null;
 
-  const openTimer = (task?: TodayTask) => {
+  const openTimer = (task?: TaskRecord | null) => {
     if (task) {
       router.push({
         pathname: '/timer',
@@ -50,8 +73,15 @@ export function TodayScreen({ now, refreshKey = 0 }: TodayScreenProps) {
     router.push('/timer');
   };
 
+  const openTaskDetails = (task: TaskRecord) => {
+    router.push({ pathname: '/task/details', params: { id: task.id } });
+  };
+
+  const openNewTask = () => router.push('/task/new');
+
   const focusedTimeLabel = loading ? '…' : formatFocusedDuration(summary.focusedMs);
   const focusSessionCountLabel = loading ? '…' : String(summary.sessionCount);
+  const tasksCompletedLabel = tasks.loading ? '…' : String(tasks.completedTodayCount);
 
   return (
     <ScreenContainer>
@@ -73,11 +103,7 @@ export function TodayScreen({ now, refreshKey = 0 }: TodayScreenProps) {
 
       <View style={styles.statsGrid}>
         <StatCard label="Focused time" value={focusedTimeLabel} />
-        <StatCard
-          helper={`of ${taskCompletionPreview.plannedTasks} planned · preview`}
-          label="Tasks completed"
-          value={String(taskCompletionPreview.completedTasks)}
-        />
+        <StatCard helper="today" label="Tasks completed" value={tasksCompletedLabel} />
         <StatCard
           helper="saved locally"
           label="Focus sessions"
@@ -90,14 +116,23 @@ export function TodayScreen({ now, refreshKey = 0 }: TodayScreenProps) {
           {error}
         </Text>
       ) : null}
+      {tasks.error ? (
+        <Text style={[theme.typography.caption, { color: theme.colors.textSecondary }]}>
+          {tasks.error}
+        </Text>
+      ) : null}
 
       <FocusTimerCard
-        actionLabel="Start Focus"
+        actionLabel={selectedTask ? 'Start Focus' : 'Add task'}
         durationLabel={formatElapsedMs(0)}
-        helperText="Count-up timer · sessions save to this device."
-        onPressAction={() => openTimer(selectedTask)}
+        helperText={
+          selectedTask
+            ? 'Count-up timer · sessions save to this device.'
+            : 'Create a task to start your first focus session.'
+        }
+        onPressAction={selectedTask ? () => openTimer(selectedTask) : openNewTask}
         sessionLabel="Focus session"
-        taskTitle={selectedTask?.title ?? 'No task selected'}
+        taskTitle={selectedTask?.title ?? 'No open tasks'}
       />
 
       <SectionHeader title="Recent focus sessions" />
@@ -125,10 +160,10 @@ export function TodayScreen({ now, refreshKey = 0 }: TodayScreenProps) {
       </View>
 
       <SectionHeader
-        actionAccessibilityLabel="Start focus session"
-        actionLabel="Start focus"
-        onActionPress={() => openTimer(selectedTask)}
-        title="Today's tasks"
+        actionAccessibilityLabel="Create task"
+        actionLabel="New task"
+        onActionPress={openNewTask}
+        title="Active tasks"
       />
 
       <View
@@ -142,17 +177,27 @@ export function TodayScreen({ now, refreshKey = 0 }: TodayScreenProps) {
             paddingHorizontal: theme.spacing.md,
           },
         ]}>
-        {todayTasks.length === 0 ? (
+        {tasks.loading ? (
+          <EmptyState body="Fetching your local tasks." title="Loading tasks" />
+        ) : tasks.openTasks.length === 0 ? (
           <EmptyState
-            body="Add a task to start your first focus session."
-            title="No tasks yet"
+            body={
+              tasks.completedTasks.length > 0
+                ? 'Completed tasks are listed below.'
+                : 'Create a task to start your first focus session.'
+            }
+            title={tasks.completedTasks.length > 0 ? 'No active tasks' : 'No tasks yet'}
           />
         ) : (
-          todayTasks.map((task) => (
+          tasks.openTasks.map((task) => (
             <TaskRow
               key={task.id}
-              meta={task.meta}
-              onPress={() => openTimer(task)}
+              meta={taskMeta(task)}
+              onActionPress={() => openTimer(task)}
+              actionAccessibilityLabel={`Start focus for ${task.title}`}
+              actionLabel="Focus"
+              actionTestID={`today-task-focus-${task.id}`}
+              onPress={() => openTaskDetails(task)}
               status={task.status}
               testID={`today-task-${task.id}`}
               title={task.title}
@@ -160,6 +205,34 @@ export function TodayScreen({ now, refreshKey = 0 }: TodayScreenProps) {
           ))
         )}
       </View>
+
+      {tasks.completedTasks.length > 0 ? (
+        <>
+          <SectionHeader title="Completed" />
+          <View
+            style={[
+              styles.list,
+              {
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.border,
+                borderRadius: theme.radius.lg,
+                borderCurve: 'continuous',
+                paddingHorizontal: theme.spacing.md,
+              },
+            ]}>
+            {tasks.completedTasks.map((task) => (
+              <TaskRow
+                key={task.id}
+                meta={taskMeta(task)}
+                onPress={() => openTaskDetails(task)}
+                status={task.status}
+                testID={`today-completed-${task.id}`}
+                title={task.title}
+              />
+            ))}
+          </View>
+        </>
+      ) : null}
     </ScreenContainer>
   );
 }

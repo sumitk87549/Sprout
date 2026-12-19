@@ -17,6 +17,7 @@ export interface FocusSessionRepository {
     endIso: string,
     limit?: number,
   ): Promise<FocusSessionRecord[]>;
+  listSessionsForTask(taskId: string, limit?: number): Promise<FocusSessionRecord[]>;
   createSession(session: FocusSessionRecord): Promise<void>;
   updateSession(session: FocusSessionRecord): Promise<void>;
 }
@@ -146,6 +147,23 @@ async function listFocusSessionsStartedBetween(
   return rows.map(mapFocusSessionRow);
 }
 
+async function listFocusSessionsForTask(
+  db: FocusSessionDatabase,
+  taskId: string,
+  limit = 100,
+): Promise<FocusSessionRecord[]> {
+  const rows = await db.getAllAsync<FocusSessionRow>(
+    `SELECT ${SESSION_COLUMNS}
+     FROM focus_sessions
+     WHERE task_id = ?
+     ORDER BY started_at DESC
+     LIMIT ?`,
+    [taskId, limit],
+  );
+
+  return rows.map(mapFocusSessionRow);
+}
+
 async function insertFocusSession(
   db: FocusSessionDatabase,
   session: FocusSessionRecord,
@@ -222,6 +240,7 @@ export function createSqliteFocusSessionRepository(
     listSessions: (limit) => listFocusSessions(db, limit),
     listSessionsStartedBetween: (startIso, endIso, limit) =>
       listFocusSessionsStartedBetween(db, startIso, endIso, limit),
+    listSessionsForTask: (taskId, limit) => listFocusSessionsForTask(db, taskId, limit),
     async createSession(session) {
       await db.withExclusiveTransactionAsync(async (txn) => {
         const activeSession = await getActiveFocusSession(txn);

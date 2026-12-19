@@ -7,7 +7,8 @@ import {
 } from '@/features/timer/hooks/use-focus-session-controller';
 import type { FocusSessionService } from '@/features/timer/services/focus-session-service';
 import { TimerScreen } from '@/features/timer/timer-screen';
-import type { FocusSessionRecord } from '@/types';
+import type { TaskService } from '@/features/tasks/services/task-service';
+import type { FocusSessionRecord, TaskRecord } from '@/types';
 
 jest.mock('@/features/timer/hooks/use-focus-session-controller', () => ({
   useFocusSessionController: jest.fn(),
@@ -184,5 +185,36 @@ describe('TimerScreen', () => {
     expect(screen.getByTestId('timer-start-button').props.accessibilityState).toMatchObject({
       disabled: true,
     });
+  });
+
+  it('blocks starting focus for a completed task and explains why', async () => {
+    const completedTask: TaskRecord = {
+      id: 'task-1',
+      title: 'Write tests',
+      description: null,
+      status: 'completed',
+      createdAt: '2025-01-01T09:00:00.000Z',
+      updatedAt: '2025-01-01T09:00:00.000Z',
+    };
+    const taskService = {
+      getTask: jest.fn(async () => completedTask),
+    } as unknown as TaskService;
+    mockUseFocusSessionController.mockReturnValue(controller());
+
+    await render(
+      <TimerScreen
+        service={fakeService}
+        taskId="task-1"
+        taskTitle="Write tests"
+        taskService={taskService}
+      />,
+    );
+
+    expect(
+      await screen.findByText(/This task is completed\. Reopen it before starting/),
+    ).toBeTruthy();
+    expect(mockUseFocusSessionController).toHaveBeenCalledWith(
+      expect.objectContaining({ canStartTask: false }),
+    );
   });
 });

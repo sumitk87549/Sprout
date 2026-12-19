@@ -30,14 +30,14 @@ describe('TaskRow', () => {
     const onPress = jest.fn();
 
     await render(
-      <TaskRow meta="Due today" onPress={onPress} status="todo" title="Draft report" />,
+      <TaskRow meta="Due today" onPress={onPress} status="open" title="Draft report" />,
     );
 
     expect(screen.getByText('Draft report')).toBeTruthy();
     expect(screen.getByText('Due today')).toBeTruthy();
-    expect(screen.getByText('To do')).toBeTruthy();
+    expect(screen.getByText('Open')).toBeTruthy();
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Draft report, To do' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Draft report, Open' }));
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 });

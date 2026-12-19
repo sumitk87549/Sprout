@@ -2,9 +2,10 @@ import { fireEvent, render, screen, within } from '@testing-library/react-native
 import { useRouter } from 'expo-router';
 
 import { useTodayFocusData } from '@/features/today/hooks/use-today-focus-data';
+import { useTodayTasks } from '@/features/tasks/hooks/use-today-tasks';
 import { TodayScreen } from '@/features/today/today-screen';
 import { formatLongDate, getGreeting } from '@/lib/date';
-import type { FocusSessionDaySummary, FocusSessionRecord } from '@/types';
+import type { FocusSessionDaySummary, FocusSessionRecord, TaskRecord } from '@/types';
 
 jest.mock('expo-router', () => ({
   useRouter: jest.fn(),
@@ -14,11 +15,16 @@ jest.mock('@/features/today/hooks/use-today-focus-data', () => ({
   useTodayFocusData: jest.fn(),
 }));
 
+jest.mock('@/features/tasks/hooks/use-today-tasks', () => ({
+  useTodayTasks: jest.fn(),
+}));
+
 const mockPush = jest.fn();
 const mockUseRouter = useRouter as jest.MockedFunction<typeof useRouter>;
 const mockUseTodayFocusData = useTodayFocusData as jest.MockedFunction<
   typeof useTodayFocusData
 >;
+const mockUseTodayTasks = useTodayTasks as jest.MockedFunction<typeof useTodayTasks>;
 
 function focusSession(overrides: Partial<FocusSessionRecord> = {}): FocusSessionRecord {
   return {
@@ -46,6 +52,43 @@ function focusSummary(overrides: Partial<FocusSessionDaySummary> = {}): FocusSes
   };
 }
 
+function task(overrides: Partial<TaskRecord> = {}): TaskRecord {
+  return {
+    id: 'task-1',
+    title: 'Finish Sprout Phase 3',
+    description: 'Persistent tasks and photo proof',
+    status: 'open',
+    createdAt: '2025-06-15T08:00:00.000Z',
+    updatedAt: '2025-06-15T08:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function todayTasks(overrides: Partial<ReturnType<typeof useTodayTasks>> = {}) {
+  return {
+    openTasks: [
+      task(),
+      task({
+        id: 'task-2',
+        title: 'Review roadmap and priorities',
+        description: 'Keep the next phase scoped',
+      }),
+    ],
+    completedTasks: [
+      task({
+        id: 'task-3',
+        title: 'Archive old planning notes',
+        description: null,
+        status: 'completed',
+      }),
+    ],
+    completedTodayCount: 2,
+    loading: false,
+    error: null,
+    ...overrides,
+  };
+}
+
 describe('TodayScreen', () => {
   beforeEach(() => {
     mockPush.mockClear();
@@ -57,6 +100,7 @@ describe('TodayScreen', () => {
       loading: false,
       error: null,
     });
+    mockUseTodayTasks.mockReturnValue(todayTasks());
   });
 
   it('renders branding, greeting, real focus summary, recent sessions, and tasks', async () => {
@@ -77,10 +121,13 @@ describe('TodayScreen', () => {
     expect(screen.getByText('Recent focus sessions')).toBeTruthy();
     expect(screen.getByText('Morning focus block')).toBeTruthy();
     expect(screen.getByText('1h 25m · Saved')).toBeTruthy();
+    expect(screen.getByText('Active tasks')).toBeTruthy();
+    expect(screen.getAllByText('Completed').length).toBeGreaterThan(0);
     expect(
-      within(screen.getByTestId('today-task-task-1')).getByText('Finish Sprout Phase 1 UI'),
+      within(screen.getByTestId('today-task-task-1')).getByText('Finish Sprout Phase 3'),
     ).toBeTruthy();
     expect(screen.getByText('Review roadmap and priorities')).toBeTruthy();
+    expect(screen.getByText('Archive old planning notes')).toBeTruthy();
   });
 
   it('shows an empty state when there are no saved focus sessions', async () => {
@@ -94,7 +141,17 @@ describe('TodayScreen', () => {
 
     expect(screen.getByText('No focus sessions yet')).toBeTruthy();
     expect(screen.getByText('0m')).toBeTruthy();
-    expect(screen.getByText('0')).toBeTruthy();
+    expect(screen.getAllByText('0').length).toBeGreaterThan(0);
+  });
+
+  it('opens the new-task form from the empty focus action', async () => {
+    mockUseTodayTasks.mockReturnValue(todayTasks({ openTasks: [], completedTasks: [] }));
+
+    await render(<TodayScreen now={new Date(2025, 5, 15, 9)} />);
+
+    await fireEvent.press(screen.getByTestId('start-focus-button'));
+
+    expect(mockPush).toHaveBeenCalledWith('/task/new');
   });
 
   it('opens the timer with the selected task from the focus card', async () => {
@@ -104,29 +161,29 @@ describe('TodayScreen', () => {
 
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/timer',
-      params: { taskId: 'task-1', taskTitle: 'Finish Sprout Phase 1 UI' },
+      params: { taskId: 'task-1', taskTitle: 'Finish Sprout Phase 3' },
     });
   });
 
-  it('opens the timer with the selected task from the tasks section action', async () => {
+  it('opens the timer from an open task row action', async () => {
     await render(<TodayScreen now={new Date(2025, 5, 15, 9)} />);
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Start focus session' }));
+    await fireEvent.press(screen.getByTestId('today-task-focus-task-2'));
 
     expect(mockPush).toHaveBeenCalledWith({
       pathname: '/timer',
-      params: { taskId: 'task-1', taskTitle: 'Finish Sprout Phase 1 UI' },
+      params: { taskId: 'task-2', taskTitle: 'Review roadmap and priorities' },
     });
   });
 
-  it('opens the timer with task params when a task row is pressed', async () => {
+  it('opens task details when an open task row is pressed', async () => {
     await render(<TodayScreen now={new Date(2025, 5, 15, 9)} />);
 
     await fireEvent.press(screen.getByTestId('today-task-task-2'));
 
     expect(mockPush).toHaveBeenCalledWith({
-      pathname: '/timer',
-      params: { taskId: 'task-2', taskTitle: 'Review roadmap and priorities' },
+      pathname: '/task/details',
+      params: { id: 'task-2' },
     });
   });
 });

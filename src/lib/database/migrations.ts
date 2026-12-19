@@ -1,9 +1,18 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { DATABASE_VERSION, FOCUS_SESSIONS_SCHEMA_SQL } from './schema';
+import {
+  DATABASE_VERSION,
+  FOCUS_SESSIONS_SCHEMA_SQL,
+  PHASE_THREE_SCHEMA_SQL,
+} from './schema';
 
 export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
+  // journal_mode is persistent; foreign_keys is per-connection and must be set
+  // before any transaction on this connection. Exclusive transactions open a
+  // separate connection, so FK-dependent writes intentionally use
+  // withTransactionAsync on this connection instead.
   await db.execAsync('PRAGMA journal_mode = WAL;');
+  await db.execAsync('PRAGMA foreign_keys = ON;');
 
   const versionRow = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   if (versionRow === null) {
@@ -16,8 +25,15 @@ export async function migrateDatabase(db: SQLiteDatabase): Promise<void> {
     return;
   }
 
+  const fromVersion = versionRow.user_version;
+
   await db.withTransactionAsync(async () => {
-    await db.execAsync(FOCUS_SESSIONS_SCHEMA_SQL);
+    if (fromVersion < 1) {
+      await db.execAsync(FOCUS_SESSIONS_SCHEMA_SQL);
+    }
+    if (fromVersion < 2) {
+      await db.execAsync(PHASE_THREE_SCHEMA_SQL);
+    }
     await db.execAsync(`PRAGMA user_version = ${DATABASE_VERSION}`);
   });
 }
