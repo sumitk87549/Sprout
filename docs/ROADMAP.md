@@ -91,12 +91,52 @@ Scope:
 
 Explicitly out of scope for this phase: calendar scheduling or historical activity integration, authentication, backend sync, notifications, social/community features, and destructive task deletion.
 
-## Phase 4 — Profile and calendar data integration
+## Phase 3.1 — Persistence integrity and crash-recovery hardening
+
+**Status:** Implemented; validated with TypeScript, ESLint, Jest/RNTL including real SQLite integrity tests, Expo Doctor, and Expo exports. Physical Android crash/process-death testing was not performed.
+
+Scope:
+
+- Serialize runtime SQLite access through a single managed connection so Expo's non-exclusive `withTransactionAsync` cannot be joined by unrelated operations.
+- Keep `PRAGMA foreign_keys = ON` on the managed connection and route completion insert + attachment metadata + task-status update through one indivisible transaction with in-transaction status revalidation.
+- Add real SQLite tests for foreign-key enforcement, invalid references, rollback, archival history preservation, queue recovery after errors, and concurrent completion submissions.
+- Add idempotent startup reconciliation for orphaned `completion-evidence/{completionId}` directories and unreferenced files while preserving committed evidence and completion records.
+- Audit Android `getPendingResultAsync()` recovery for once-only retrieval, remount behavior, cancellation, and URI deduplication.
+
+Explicitly out of scope for this phase: calendar scheduling or historical activity integration, authentication, backend sync, notifications, social/community features, destructive task deletion, and physical-device crash testing.
+
+## Phase 4A — Real calendar, task scheduling, and daily activity
+
+**Status:** Implemented; validated with TypeScript, ESLint, Jest/RNTL including real SQLite migration/calendar tests, Expo Doctor, and Expo exports. Physical Android/iOS picker and calendar interaction testing was not performed.
+
+Scope:
+
+- Increment SQLite schema to version 3 with nullable `tasks.scheduled_date` (`YYYY-MM-DD`), an index, and non-destructive migration preserving existing tasks, sessions, completions, and attachments.
+- Add local date-key parsing/formatting, local day/month ranges, and Monday-first padded month-grid helpers without UTC date slicing for date-only values.
+- Add optional Schedule Date to task create/edit forms using `@react-native-community/datetimepicker` `9.2.1`, with clear/preserve semantics and Calendar-day prefill via `/task/new?scheduledDate=YYYY-MM-DD`.
+- Replace mock Calendar data with `createCalendarService` aggregations over planned tasks, focus-session start timestamps, and completion timestamps for the visible month grid.
+- Show selected-day planned tasks, focus sessions, and completion records with notes/photo thumbnails, separate summary metrics, bounded lists with Show all activity, and navigation to task details.
+- Make Today’s completions metric count real `task_completions` rows for the current local day and label it **Completions today**.
+
+Explicitly out of scope for this phase: recurring tasks, deadlines/time-of-day scheduling, notifications, profile analytics, authentication, backend sync, social/community features, destructive task deletion, and new bottom tabs.
+
+## Phase 4B — Real profile, productivity statistics, and activity history
+
+**Status:** Implemented; validated with TypeScript, ESLint, Jest/RNTL including real SQLite profile tests, Expo Doctor, and Expo exports. Physical device testing was not performed.
+
+Scope:
+
+- Replace fabricated profile identity with a local-profile presentation and remove mock name/handle/joined date.
+- Add `createProfileService` for lifetime focused time, completion-event count, current streak, Monday-Sunday weekly focus/completion summary, and bounded recent activity merged from focus sessions and completions.
+- Add repository aggregates/day-key queries for positive-duration focus days, lifetime focus stats, daily focus stats, all-completion count, completion day keys, daily completion counts, and recent completions.
+- Rebuild the weekly chart and recent activity feed on real SQLite data with focus-refresh on the Profile tab.
+
+Explicitly out of scope: authentication, cloud identity/profile editing, avatars/uploads, backend sync, social features, notifications, new tabs, and new chart libraries.
+
+## Phase 4C — Profile analytics
 
 Planned scope:
 
-- Replace profile placeholders with real account/profile data once authentication exists.
-- Implement calendar scheduling and historical activity integration from persisted focus sessions and task completions.
 - Add summaries and filters for sessions and tasks.
 - Expand weekly/monthly productivity visualizations.
 
@@ -113,4 +153,4 @@ This phase requires a backend and explicit product/security approval before impl
 
 ## Current implementation status
 
-Phases 0, 0.1, 1, 2, 3, and 3.0.1 are implemented. The app has a coherent mobile UI for Today, Calendar, Profile, task management/completion, archived-task restore/reopen, and a persistent count-up focus timer. Focus sessions, tasks, completions, and local photo evidence are real on-device data; calendar scheduling/historical activity and profile statistics remain intentionally mocked until Phase 4.
+Phases 0, 0.1, 1, 2, 3, 3.0.1, 3.1, 4A, and 4B are implemented. Focus sessions, tasks, scheduled dates, completions, local photo evidence, serialized SQLite transactions, startup evidence reconciliation, calendar activity, profile lifetime stats/streak/weekly chart/recent activity are real on-device behavior; remaining profile analytics are intentionally deferred. The app has a coherent mobile UI for Today, Calendar, Profile, task management/completion, archived-task restore/reopen, a persistent count-up focus timer, and a real SQLite-backed calendar with optional task scheduling. Focus sessions, tasks, scheduled dates, completions, local photo evidence, serialized SQLite transactions, startup evidence reconciliation, and calendar activity are real on-device behavior; profile statistics remain intentionally mocked until Phase 4B.

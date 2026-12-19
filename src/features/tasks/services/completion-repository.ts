@@ -1,21 +1,36 @@
-import type { SQLiteBindParams, SQLiteDatabase, SQLiteRunResult } from 'expo-sqlite';
-
+import type { DatabaseExecutor } from '@/lib/database/serialized-database';
 import type { TaskCompletionAttachment, TaskCompletionRecord } from '@/types';
 
 export type StoredTaskCompletion = Omit<TaskCompletionRecord, 'attachments'>;
 
-export interface CompletionDatabase {
-  getFirstAsync<T>(source: string, params: SQLiteBindParams): Promise<T | null>;
-  getAllAsync<T>(source: string, params: SQLiteBindParams): Promise<T[]>;
-  runAsync(source: string, params: SQLiteBindParams): Promise<SQLiteRunResult>;
+export type CompletionDatabase = DatabaseExecutor;
+
+export interface DailyCompletionCount {
+  dateKey: string;
+  count: number;
 }
 
 export interface CompletionRepository {
   insertCompletion(completion: StoredTaskCompletion): Promise<void>;
   insertAttachment(attachment: TaskCompletionAttachment): Promise<void>;
   listCompletionsForTask(taskId: string): Promise<StoredTaskCompletion[]>;
+  listCompletionsCompletedBetween(
+    startIso: string,
+    endIso: string,
+    limit?: number,
+  ): Promise<StoredTaskCompletion[]>;
   listAttachmentsForCompletion(completionId: string): Promise<TaskCompletionAttachment[]>;
+  listAttachmentsForCompletions(
+    completionIds: string[],
+  ): Promise<TaskCompletionAttachment[]>;
+  listCompletionIds(): Promise<string[]>;
+  listAttachments(): Promise<TaskCompletionAttachment[]>;
+  listCompletionTimestampsBetween(startIso: string, endIso: string): Promise<string[]>;
   countCompletionsCompletedBetween(startIso: string, endIso: string): Promise<number>;
+  countAllCompletions(): Promise<number>;
+  listCompletionDayKeys(): Promise<string[]>;
+  listDailyCompletionCounts(startIso: string, endIso: string): Promise<DailyCompletionCount[]>;
+  listRecentCompletions(limit?: number): Promise<StoredTaskCompletion[]>;
 }
 
 interface CompletionRow {
@@ -152,6 +167,25 @@ async function listCompletionsForTask(
   return rows.map(mapCompletionRow);
 }
 
+async function listCompletionsCompletedBetween(
+  db: CompletionDatabase,
+  startIso: string,
+  endIso: string,
+  limit?: number,
+): Promise<StoredTaskCompletion[]> {
+  const limitClause = limit === undefined ? '' : 'LIMIT ?';
+  const params = limit === undefined ? [startIso, endIso] : [startIso, endIso, limit];
+  const rows = await db.getAllAsync<CompletionRow>(
+    `SELECT ${COMPLETION_COLUMNS}
+     FROM task_completions
+     WHERE completed_at >= ? AND completed_at < ?
+     ORDER BY completed_at DESC
+     ${limitClause}`,
+    params,
+  );
+  return rows.map(mapCompletionRow);
+}
+
 async function listAttachmentsForCompletion(
   db: CompletionDatabase,
   completionId: string,
@@ -164,6 +198,38 @@ async function listAttachmentsForCompletion(
     [completionId],
   );
   return rows.map(mapAttachmentRow);
+}
+
+async function listAttachmentsForCompletions(
+  db: CompletionDatabase,
+  completionIds: string[],
+): Promise<TaskCompletionAttachment[]> {
+  if (completionIds.length === 0) {
+    return [];
+  }
+  const placeholders = completionIds.map(() => '?').join(', ');
+  const rows = await db.getAllAsync<AttachmentRow>(
+    `SELECT ${ATTACHMENT_COLUMNS}
+     FROM completion_attachments
+     WHERE completion_id IN (${placeholders})
+     ORDER BY completion_id, sort_order ASC`,
+    completionIds,
+  );
+  return rows.map(mapAttachmentRow);
+}
+
+async function listCompletionTimestampsBetween(
+  db: CompletionDatabase,
+  startIso: string,
+  endIso: string,
+): Promise<string[]> {
+  const rows = await db.getAllAsync<{ completed_at: string }>(
+    `SELECT completed_at
+     FROM task_completions
+     WHERE completed_at >= ? AND completed_at < ?`,
+    [startIso, endIso],
+  );
+  return rows.map((row) => row.completed_at);
 }
 
 async function countCompletionsCompletedBetween(
@@ -180,14 +246,94 @@ async function countCompletionsCompletedBetween(
   return Number(row?.count ?? 0);
 }
 
-export function createSqliteCompletionRepository(db: SQLiteDatabase): CompletionRepository {
+async function countAllCompletions(db: CompletionDatabase): Promise<number> {
+  const row = await db.getFirstAsync<{ count: number }>(
+    `SELECT COUNT(*) AS count
+     FROM task_completions`,
+    [],
+  );
+  return Number(row?.count ?? 0);
+}
+
+async function listCompletionDayKeys(db: CompletionDatabase): Promise<string[]> {
+  const rows = await db.getAllAsync<{ day_key: string }>(
+    `SELECT DISTINCT date(completed_at, 'localtime') AS day_key
+     FROM task_completions
+     WHERE date(completed_at, 'localtime') IS NOT NULL`,
+    [],
+  );
+  return rows.map((row) => row.day_key);
+}
+
+async function listDailyCompletionCounts(
+  db: CompletionDatabase,
+  startIso: string,
+  endIso: string,
+): Promise<DailyCompletionCount[]> {
+  const rows = await db.getAllAsync<{ date_key: string; count: number }>(
+    `SELECT date(completed_at, 'localtime') AS date_key, COUNT(*) AS count
+     FROM task_completions
+     WHERE completed_at >= ? AND completed_at < ?
+       AND date(completed_at, 'localtime') IS NOT NULL
+     GROUP BY date(completed_at, 'localtime')`,
+    [startIso, endIso],
+  );
+  return rows.map((row) => ({ dateKey: row.date_key, count: Number(row.count) }));
+}
+
+async function listRecentCompletions(
+  db: CompletionDatabase,
+  limit = 10,
+): Promise<StoredTaskCompletion[]> {
+  const rows = await db.getAllAsync<CompletionRow>(
+    `SELECT ${COMPLETION_COLUMNS}
+     FROM task_completions
+     ORDER BY completed_at DESC
+     LIMIT ?`,
+    [limit],
+  );
+  return rows.map(mapCompletionRow);
+}
+
+async function listCompletionIds(db: CompletionDatabase): Promise<string[]> {
+  const rows = await db.getAllAsync<{ id: string }>(
+    `SELECT id
+     FROM task_completions`,
+    [],
+  );
+  return rows.map((row) => row.id);
+}
+
+async function listAttachments(db: CompletionDatabase): Promise<TaskCompletionAttachment[]> {
+  const rows = await db.getAllAsync<AttachmentRow>(
+    `SELECT ${ATTACHMENT_COLUMNS}
+     FROM completion_attachments`,
+    [],
+  );
+  return rows.map(mapAttachmentRow);
+}
+
+export function createSqliteCompletionRepository(db: DatabaseExecutor): CompletionRepository {
   return {
     insertCompletion: (completion) => insertCompletion(db, completion),
     insertAttachment: (attachment) => insertAttachment(db, attachment),
     listCompletionsForTask: (taskId) => listCompletionsForTask(db, taskId),
+    listCompletionsCompletedBetween: (startIso, endIso, limit) =>
+      listCompletionsCompletedBetween(db, startIso, endIso, limit),
     listAttachmentsForCompletion: (completionId) =>
       listAttachmentsForCompletion(db, completionId),
+    listAttachmentsForCompletions: (completionIds) =>
+      listAttachmentsForCompletions(db, completionIds),
     countCompletionsCompletedBetween: (startIso, endIso) =>
       countCompletionsCompletedBetween(db, startIso, endIso),
+    listCompletionTimestampsBetween: (startIso, endIso) =>
+      listCompletionTimestampsBetween(db, startIso, endIso),
+    countAllCompletions: () => countAllCompletions(db),
+    listCompletionDayKeys: () => listCompletionDayKeys(db),
+    listDailyCompletionCounts: (startIso, endIso) =>
+      listDailyCompletionCounts(db, startIso, endIso),
+    listRecentCompletions: (limit) => listRecentCompletions(db, limit),
+    listCompletionIds: () => listCompletionIds(db),
+    listAttachments: () => listAttachments(db),
   };
 }

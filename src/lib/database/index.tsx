@@ -12,14 +12,19 @@ import { useTheme } from '@/theme';
 
 import { migrateDatabase } from './migrations';
 import { DATABASE_NAME } from './schema';
+import {
+  createSerializedDatabase,
+  type DatabaseExecutor,
+  type TransactionalDatabase,
+} from './serialized-database';
 
-const DatabaseContext = createContext<SQLiteDatabase | null>(null);
+const DatabaseContext = createContext<TransactionalDatabase | null>(null);
 
-export function useOptionalDatabase(): SQLiteDatabase | null {
+export function useOptionalDatabase(): TransactionalDatabase | null {
   return useContext(DatabaseContext);
 }
 
-export function useDatabase(): SQLiteDatabase {
+export function useDatabase(): TransactionalDatabase {
   const database = useOptionalDatabase();
   if (!database) {
     throw new Error('Sprout database is not ready.');
@@ -27,30 +32,40 @@ export function useDatabase(): SQLiteDatabase {
   return database;
 }
 
-export function DatabaseProvider({ children }: PropsWithChildren) {
-  const [database, setDatabase] = useState<SQLiteDatabase | null>(null);
+export function DatabaseProvider({
+  children,
+  onBeforeReady,
+}: PropsWithChildren<{ onBeforeReady?: (database: DatabaseExecutor) => Promise<void> }>) {
+  const [database, setDatabase] = useState<TransactionalDatabase | null>(null);
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     let openedDatabase: SQLiteDatabase | null = null;
+    let serializedDatabase: TransactionalDatabase | null = null;
+
+    const closeCurrentDatabase = () => {
+      void (serializedDatabase ?? openedDatabase)?.closeAsync().catch(() => undefined);
+    };
 
     openDatabaseAsync(DATABASE_NAME)
       .then(async (opened) => {
         openedDatabase = opened;
-        if (cancelled) {
-          await opened.closeAsync();
-          return;
-        }
         await migrateDatabase(opened);
         if (cancelled) {
           await opened.closeAsync();
           return;
         }
-        setDatabase(opened);
+        serializedDatabase = createSerializedDatabase(opened);
+        await onBeforeReady?.(serializedDatabase);
+        if (cancelled) {
+          await serializedDatabase.closeAsync();
+          return;
+        }
+        setDatabase(serializedDatabase);
       })
       .catch((cause: unknown) => {
-        void openedDatabase?.closeAsync().catch(() => undefined);
+        closeCurrentDatabase();
         if (!cancelled) {
           setError(cause instanceof Error ? cause : new Error(String(cause)));
         }
@@ -58,9 +73,9 @@ export function DatabaseProvider({ children }: PropsWithChildren) {
 
     return () => {
       cancelled = true;
-      void openedDatabase?.closeAsync().catch(() => undefined);
+      closeCurrentDatabase();
     };
-  }, []);
+  }, [onBeforeReady]);
 
   if (error) {
     return <DatabaseErrorFallback error={error} />;

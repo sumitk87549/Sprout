@@ -2,6 +2,7 @@ import {
   COMPLETION_ATTACHMENTS_SCHEMA_SQL,
   DATABASE_VERSION,
   FOCUS_SESSIONS_SCHEMA_SQL,
+  PHASE_FOUR_SCHEMA_SQL,
   TASKS_SCHEMA_SQL,
   TASK_COMPLETIONS_SCHEMA_SQL,
 } from '../schema';
@@ -32,8 +33,8 @@ describe('focus session schema', () => {
     expect(FOCUS_SESSIONS_SCHEMA_SQL).toContain("WHERE status IN ('running', 'paused')");
   });
 
-  it('uses the Phase 3 schema version', () => {
-    expect(DATABASE_VERSION).toBe(2);
+  it('uses the Phase 4A schema version', () => {
+    expect(DATABASE_VERSION).toBe(3);
   });
 });
 
@@ -63,5 +64,13 @@ describe('phase 3 schema', () => {
     expect(COMPLETION_ATTACHMENTS_SCHEMA_SQL).toContain('local_uri TEXT NOT NULL');
     expect(COMPLETION_ATTACHMENTS_SCHEMA_SQL).toContain('sort_order INTEGER NOT NULL');
     expect(COMPLETION_ATTACHMENTS_SCHEMA_SQL).toContain('idx_completion_attachments_sort_order');
+  });
+});
+
+describe('phase 4A schema', () => {
+  it('adds an optional local scheduled date to tasks', () => {
+    expect(PHASE_FOUR_SCHEMA_SQL).toContain('ALTER TABLE tasks ADD COLUMN scheduled_date TEXT NULL');
+    expect(PHASE_FOUR_SCHEMA_SQL).toContain('idx_tasks_scheduled_date');
+    expect(PHASE_FOUR_SCHEMA_SQL).toContain('ON tasks(scheduled_date)');
   });
 });

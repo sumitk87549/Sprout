@@ -1,5 +1,5 @@
 export const DATABASE_NAME = 'sprout.db';
-export const DATABASE_VERSION = 2;
+export const DATABASE_VERSION = 3;
 
 export const FOCUS_SESSIONS_TABLE = 'focus_sessions';
 export const TASKS_TABLE = 'tasks';
@@ -94,4 +94,11 @@ export const PHASE_THREE_SCHEMA_SQL = `
 ${TASKS_SCHEMA_SQL}
 ${TASK_COMPLETIONS_SCHEMA_SQL}
 ${COMPLETION_ATTACHMENTS_SCHEMA_SQL}
+`;
+
+export const PHASE_FOUR_SCHEMA_SQL = `
+ALTER TABLE tasks ADD COLUMN scheduled_date TEXT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_tasks_scheduled_date
+  ON tasks(scheduled_date);
 `;

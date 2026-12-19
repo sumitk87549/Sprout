@@ -10,7 +10,6 @@ import type {
 
 import {
   createFocusSession,
-  getFocusSessionElapsedMs,
   pauseFocusSession,
   resumeFocusSession,
   stopFocusSession,
@@ -31,6 +30,7 @@ export class FocusSessionNotFoundError extends Error {
 }
 
 const TASK_FOCUS_RECENT_SESSION_LIMIT = 5;
+const TASK_DAY_RECENT_SESSION_LIMIT = 5;
 
 export interface StartFocusSessionInput {
   taskId?: string | null;
@@ -113,20 +113,17 @@ export function createFocusSessionService(
 
     async getDaySummary(day) {
       const { start, end } = getLocalDayRange(day);
-      const sessions = await repository.listSessionsStartedBetween(
-        start.toISOString(),
-        end.toISOString(),
-      );
-      const nowMs = clock();
-      const focusedMs = sessions.reduce(
-        (total, session) => total + getFocusSessionElapsedMs(session, nowMs),
-        0,
-      );
+      const startIso = start.toISOString();
+      const endIso = end.toISOString();
+      const [stats, recentSessions] = await Promise.all([
+        repository.getDayFocusStats(startIso, endIso, toIsoTimestamp(clock())),
+        repository.listSessionsStartedBetween(startIso, endIso, TASK_DAY_RECENT_SESSION_LIMIT),
+      ]);
 
       return {
-        focusedMs,
-        sessionCount: sessions.length,
-        recentSessions: sessions.slice(0, 5),
+        focusedMs: stats.focusedMs,
+        sessionCount: stats.sessionCount,
+        recentSessions,
       };
     },
 

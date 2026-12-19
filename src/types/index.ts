@@ -8,6 +8,7 @@ export interface TaskRecord {
   id: string;
   title: string;
   description: string | null;
+  scheduledDate: string | null;
   status: TaskStatus;
   createdAt: string;
   updatedAt: string;

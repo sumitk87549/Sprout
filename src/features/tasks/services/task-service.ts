@@ -8,6 +8,7 @@ import {
   canEditTask,
   canReopenTask,
   canStartFocusForTask,
+  normalizeScheduledDate,
   TaskStateError,
   validateTaskInput,
 } from '../domain/task';
@@ -26,10 +27,18 @@ export class TaskNotFoundError extends Error {
 export interface TaskService {
   listTasks(status?: TaskStatus, limit?: number): Promise<TaskRecord[]>;
   getTask(id: string): Promise<TaskRecord | null>;
-  createTask(input: { title: string; description?: string | null }): Promise<TaskRecord>;
+  createTask(input: {
+    title: string;
+    description?: string | null;
+    scheduledDate?: string | null;
+  }): Promise<TaskRecord>;
   updateTaskDetails(
     id: string,
-    input: { title: string; description?: string | null },
+    input: {
+      title: string;
+      description?: string | null;
+      scheduledDate?: string | null;
+    },
   ): Promise<TaskRecord>;
   archiveTask(id: string): Promise<TaskRecord>;
   reopenTask(id: string): Promise<TaskRecord>;
@@ -62,11 +71,13 @@ export function createTaskService(
 
     async createTask(input) {
       const { title, description } = validateTaskInput(input);
+      const scheduledDate = normalizeScheduledDate(input.scheduledDate);
       const nowIso = toIsoTimestamp(clock());
       const task: TaskRecord = {
         id: createId(),
         title,
         description,
+        scheduledDate,
         status: 'open',
         createdAt: nowIso,
         updatedAt: nowIso,
@@ -84,10 +95,15 @@ export function createTaskService(
         );
       }
       const { title, description } = validateTaskInput(input);
+      const scheduledDate =
+        input.scheduledDate === undefined
+          ? task.scheduledDate
+          : normalizeScheduledDate(input.scheduledDate);
       const next: TaskRecord = {
         ...task,
         title,
         description,
+        scheduledDate,
         updatedAt: toIsoTimestamp(clock()),
       };
       await repository.updateTask(next);

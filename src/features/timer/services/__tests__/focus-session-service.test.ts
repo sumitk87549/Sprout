@@ -1,3 +1,4 @@
+import { toDateKey } from '@/lib/date';
 import type { FocusSessionDaySummary, FocusSessionRecord } from '@/types';
 
 import { getFocusSessionElapsedMs, type TimerClock } from '../../domain/focus-session';
@@ -44,6 +45,17 @@ class InMemoryFocusSessionRepository implements FocusSessionRepository {
     return limit === undefined ? sessions : sessions.slice(0, limit);
   }
 
+  async listSessionStartTimestampsBetween(startIso: string, endIso: string): Promise<string[]> {
+    const start = Date.parse(startIso);
+    const end = Date.parse(endIso);
+    return [...this.sessions.values()]
+      .filter((session) => {
+        const startedAt = Date.parse(session.startedAt);
+        return startedAt >= start && startedAt < end;
+      })
+      .map((session) => session.startedAt);
+  }
+
   async listSessionsForTask(taskId: string, limit = 100): Promise<FocusSessionRecord[]> {
     return [...this.sessions.values()]
       .filter((session) => session.taskId === taskId)
@@ -63,6 +75,58 @@ class InMemoryFocusSessionRepository implements FocusSessionRepository {
       ),
       sessionCount: sessions.length,
     };
+  }
+
+  async getDayFocusStats(startIso: string, endIso: string, nowIso: string) {
+    const start = Date.parse(startIso);
+    const end = Date.parse(endIso);
+    const nowMs = Date.parse(nowIso);
+    const sessions = [...this.sessions.values()].filter((session) => {
+      const startedAt = Date.parse(session.startedAt);
+      return startedAt >= start && startedAt < end;
+    });
+    return {
+      focusedMs: sessions.reduce(
+        (total, session) => total + getFocusSessionElapsedMs(session, nowMs),
+        0,
+      ),
+      sessionCount: sessions.length,
+    };
+  }
+
+  async getLifetimeFocusStats(nowIso: string) {
+    const nowMs = Date.parse(nowIso);
+    const sessions = [...this.sessions.values()];
+    return {
+      focusedMs: sessions.reduce((total, session) => total + getFocusSessionElapsedMs(session, nowMs), 0),
+      sessionCount: sessions.length,
+    };
+  }
+
+  async listFocusedDayKeys(nowIso: string) {
+    const nowMs = Date.parse(nowIso);
+    const keys = new Set<string>();
+    for (const session of this.sessions.values()) {
+      if (getFocusSessionElapsedMs(session, nowMs) > 0) {
+        keys.add(toDateKey(new Date(Date.parse(session.startedAt))));
+      }
+    }
+    return [...keys];
+  }
+
+  async listDailyFocusStats(startIso: string, endIso: string, nowIso: string) {
+    const start = Date.parse(startIso);
+    const end = Date.parse(endIso);
+    const nowMs = Date.parse(nowIso);
+    const byDay = new Map<string, number>();
+    for (const session of this.sessions.values()) {
+      const startedAt = Date.parse(session.startedAt);
+      if (startedAt >= start && startedAt < end) {
+        const key = toDateKey(new Date(startedAt));
+        byDay.set(key, (byDay.get(key) ?? 0) + getFocusSessionElapsedMs(session, nowMs));
+      }
+    }
+    return [...byDay.entries()].map(([dateKey, focusedMs]) => ({ dateKey, focusedMs }));
   }
 
   async createSession(session: FocusSessionRecord): Promise<void> {

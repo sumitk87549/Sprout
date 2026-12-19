@@ -18,6 +18,33 @@ class InMemoryTaskRepository implements TaskRepository {
       .slice(0, limit ?? Number.POSITIVE_INFINITY);
   }
 
+  async listTasksScheduledOn(dateKey: string, limit?: number) {
+    return [...this.tasks.values()]
+      .filter((task) => task.scheduledDate === dateKey)
+      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+      .slice(0, limit ?? Number.POSITIVE_INFINITY);
+  }
+
+  async countTasksScheduledOn(dateKey: string) {
+    return [...this.tasks.values()].filter((task) => task.scheduledDate === dateKey).length;
+  }
+
+  async listScheduledDateCountsBetween(startDateKey: string, endDateKeyExclusive: string) {
+    const counts = new Map<string, number>();
+    for (const task of this.tasks.values()) {
+      if (
+        task.scheduledDate &&
+        task.scheduledDate >= startDateKey &&
+        task.scheduledDate < endDateKeyExclusive
+      ) {
+        counts.set(task.scheduledDate, (counts.get(task.scheduledDate) ?? 0) + 1);
+      }
+    }
+    return [...counts.entries()]
+      .map(([dateKey, count]) => ({ dateKey, count }))
+      .sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+  }
+
   async createTask(task: TaskRecord) {
     this.tasks.set(task.id, task);
   }
@@ -125,5 +152,39 @@ describe('task service', () => {
       expect.objectContaining({ id: second.id }),
     ]);
     expect(first.id).not.toBe(second.id);
+  });
+
+  it('stores, preserves, updates, and clears local scheduled dates', async () => {
+    const { repository, service } = createService();
+
+    const task = await service.createTask({ title: 'Plan me', scheduledDate: '2025-02-28' });
+    expect(task.scheduledDate).toBe('2025-02-28');
+    expect(repository.tasks.get(task.id)?.scheduledDate).toBe('2025-02-28');
+
+    const renamed = await service.updateTaskDetails(task.id, { title: 'Plan me renamed' });
+    expect(renamed.scheduledDate).toBe('2025-02-28');
+
+    const rescheduled = await service.updateTaskDetails(task.id, {
+      title: 'Plan me renamed',
+      scheduledDate: '2024-02-29',
+    });
+    expect(rescheduled.scheduledDate).toBe('2024-02-29');
+
+    const cleared = await service.updateTaskDetails(task.id, {
+      title: 'Plan me renamed',
+      scheduledDate: null,
+    });
+    expect(cleared.scheduledDate).toBeNull();
+  });
+
+  it('rejects invalid scheduled dates', async () => {
+    const { service } = createService();
+
+    await expect(
+      service.createTask({ title: 'Bad date', scheduledDate: '2025-02-29' }),
+    ).rejects.toBeInstanceOf(TaskValidationError);
+    await expect(
+      service.createTask({ title: 'Bad format', scheduledDate: '06/15/2025' }),
+    ).rejects.toBeInstanceOf(TaskValidationError);
   });
 });

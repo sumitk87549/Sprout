@@ -1,4 +1,4 @@
-import type { SQLiteDatabase } from 'expo-sqlite';
+import type { DatabaseExecutor } from '@/lib/database/serialized-database';
 
 import type { TaskCompletionAttachment, TaskRecord } from '@/types';
 
@@ -36,6 +36,7 @@ function task(overrides: Partial<TaskRecord> = {}): TaskRecord {
     id: 'task-1',
     title: 'Write tests',
     description: 'Phase 3',
+    scheduledDate: null,
     status: 'open',
     createdAt: '2025-01-01T09:00:00.000Z',
     updatedAt: '2025-01-01T09:00:00.000Z',
@@ -49,6 +50,7 @@ function taskRow(overrides: Record<string, unknown> = {}) {
     id: record.id,
     title: record.title,
     description: record.description,
+    scheduled_date: record.scheduledDate,
     status: record.status,
     created_at: record.createdAt,
     updated_at: record.updatedAt,
@@ -88,7 +90,7 @@ describe('sqlite task repository', () => {
   it('maps task rows and filters by status with a bound limit', async () => {
     const db = new FakeSqliteDatabase();
     db.allRows = [taskRow({ status: 'completed' })];
-    const repository = createSqliteTaskRepository(db as unknown as SQLiteDatabase);
+    const repository = createSqliteTaskRepository(db as unknown as DatabaseExecutor);
 
     const tasks = await repository.listTasks('completed', 5);
 
@@ -101,7 +103,7 @@ describe('sqlite task repository', () => {
 
   it('inserts and updates tasks with parameterized values', async () => {
     const db = new FakeSqliteDatabase();
-    const repository = createSqliteTaskRepository(db as unknown as SQLiteDatabase);
+    const repository = createSqliteTaskRepository(db as unknown as DatabaseExecutor);
     const record = task({ title: "O'Brien", description: null });
 
     await repository.createTask(record);
@@ -112,6 +114,7 @@ describe('sqlite task repository', () => {
       record.id,
       record.title,
       null,
+      record.scheduledDate,
       record.status,
       record.createdAt,
       record.updatedAt,
@@ -124,7 +127,7 @@ describe('sqlite task repository', () => {
 describe('sqlite completion repository', () => {
   it('inserts completion snapshots and attachment metadata', async () => {
     const db = new FakeSqliteDatabase();
-    const repository = createSqliteCompletionRepository(db as unknown as SQLiteDatabase);
+    const repository = createSqliteCompletionRepository(db as unknown as DatabaseExecutor);
 
     await repository.insertCompletion(completion());
     await repository.insertAttachment(attachment());
@@ -174,7 +177,7 @@ describe('sqlite completion repository', () => {
       },
     ];
     db.firstRow = { count: 2 };
-    const repository = createSqliteCompletionRepository(db as unknown as SQLiteDatabase);
+    const repository = createSqliteCompletionRepository(db as unknown as DatabaseExecutor);
 
     const attachments = await repository.listAttachmentsForCompletion('completion-1');
     const count = await repository.countCompletionsCompletedBetween(

@@ -1,7 +1,11 @@
 import { randomUUID } from 'expo-crypto';
 
 import { getLocalDayRange } from '@/lib/date';
-import type { TaskCompletionAttachment, TaskCompletionRecord } from '@/types';
+import type {
+  TaskCompletionAttachment,
+  TaskCompletionRecord,
+  TaskStatus,
+} from '@/types';
 
 import { canCompleteTask, TaskStateError } from '../domain/task';
 import { TaskNotFoundError } from './task-service';
@@ -18,8 +22,15 @@ import {
 
 export const MAX_COMPLETION_NOTE_LENGTH = 2000;
 
+export interface CompletionTransactionRepositories {
+  taskRepository: TaskRepository;
+  completionRepository: CompletionRepository;
+}
+
 export interface CompletionTransactionDatabase {
-  withTransactionAsync(task: () => Promise<void>): Promise<void>;
+  withTransactionAsync<T>(
+    task: (repositories: CompletionTransactionRepositories) => Promise<T>,
+  ): Promise<T>;
 }
 
 export interface SaveTaskCompletionInput {
@@ -54,6 +65,15 @@ function toIsoTimestamp(epochMs: number): string {
   return new Date(epochMs).toISOString();
 }
 
+function completionStateError(status: TaskStatus): TaskStateError {
+  return new TaskStateError(
+    status === 'archived'
+      ? 'An archived task must be reopened before it can be completed.'
+      : 'This task is already completed. Reopen it before completing it again.',
+    status,
+  );
+}
+
 export function createTaskCompletionService({
   taskRepository,
   completionRepository,
@@ -76,12 +96,7 @@ export function createTaskCompletionService({
         throw new TaskNotFoundError(input.taskId);
       }
       if (!canCompleteTask(task.status)) {
-        throw new TaskStateError(
-          task.status === 'archived'
-            ? 'An archived task must be reopened before it can be completed.'
-            : 'This task is already completed. Reopen it before completing it again.',
-          task.status,
-        );
+        throw completionStateError(task.status);
       }
 
       const note = normalizeNote(input.note);
@@ -127,13 +142,20 @@ export function createTaskCompletionService({
       try {
         // Filesystem and SQLite cannot share one transaction. Files are stored
         // first; if the database write fails, the copied evidence directory is
-        // removed so no orphaned proof remains.
-        await database.withTransactionAsync(async () => {
-          await completionRepository.insertCompletion(completion);
-          for (const attachment of attachments) {
-            await completionRepository.insertAttachment(attachment);
+        // removed, and startup reconciliation covers process death before commit.
+        await database.withTransactionAsync(async (transaction) => {
+          const currentTask = await transaction.taskRepository.getTaskById(task.id);
+          if (!currentTask) {
+            throw new TaskNotFoundError(task.id);
           }
-          await taskRepository.updateTaskStatus(task.id, 'completed', nowIso);
+          if (!canCompleteTask(currentTask.status)) {
+            throw completionStateError(currentTask.status);
+          }
+          await transaction.completionRepository.insertCompletion(completion);
+          for (const attachment of attachments) {
+            await transaction.completionRepository.insertAttachment(attachment);
+          }
+          await transaction.taskRepository.updateTaskStatus(task.id, 'completed', nowIso);
         });
       } catch (cause) {
         await evidenceService.deleteStoredPhotos(completionId);

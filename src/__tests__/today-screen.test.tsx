@@ -57,6 +57,7 @@ function task(overrides: Partial<TaskRecord> = {}): TaskRecord {
     id: 'task-1',
     title: 'Finish Sprout Phase 3',
     description: 'Persistent tasks and photo proof',
+    scheduledDate: null,
     status: 'open',
     createdAt: '2025-06-15T08:00:00.000Z',
     updatedAt: '2025-06-15T08:00:00.000Z',
@@ -114,7 +115,7 @@ describe('TodayScreen', () => {
     expect(screen.getByText(formatLongDate(now))).toBeTruthy();
     expect(screen.getByText('Focused time')).toBeTruthy();
     expect(screen.getByText('1h 25m')).toBeTruthy();
-    expect(screen.getByText('Tasks completed')).toBeTruthy();
+    expect(screen.getByText('Completions today')).toBeTruthy();
     expect(screen.getByText('2')).toBeTruthy();
     expect(screen.getByText('Focus sessions')).toBeTruthy();
     expect(screen.getByText('3')).toBeTruthy();

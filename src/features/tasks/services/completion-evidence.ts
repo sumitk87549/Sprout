@@ -12,6 +12,21 @@ export const MAX_EVIDENCE_FILE_SIZE_BYTES = 8 * 1024 * 1024;
 const EVIDENCE_DIRECTORY_PARTS = ['Sprout', 'completion-evidence'] as const;
 const FALLBACK_JPEG_QUALITIES = [EVIDENCE_JPEG_QUALITY, 0.7, 0.55] as const;
 
+let activeEvidenceWrites = 0;
+
+export function hasActiveEvidenceWrites(): boolean {
+  return activeEvidenceWrites > 0;
+}
+
+async function withEvidenceWriteLock<T>(task: () => Promise<T>): Promise<T> {
+  activeEvidenceWrites += 1;
+  try {
+    return await task();
+  } finally {
+    activeEvidenceWrites -= 1;
+  }
+}
+
 export interface ProcessedEvidencePhoto {
   uri: string;
   width: number;
@@ -193,7 +208,7 @@ async function handlePickerResult(
   return null;
 }
 
-async function storePhotos(
+async function storePhotosUnlocked(
   completionId: string,
   photos: ProcessedEvidencePhoto[],
 ): Promise<StoredEvidencePhoto[]> {
@@ -235,7 +250,14 @@ async function storePhotos(
   return stored;
 }
 
-async function deleteEvidenceDirectory(completionId: string): Promise<void> {
+async function storePhotos(
+  completionId: string,
+  photos: ProcessedEvidencePhoto[],
+): Promise<StoredEvidencePhoto[]> {
+  return withEvidenceWriteLock(() => storePhotosUnlocked(completionId, photos));
+}
+
+async function deleteEvidenceDirectoryUnlocked(completionId: string): Promise<void> {
   try {
     const directory = evidenceDirectory(completionId);
     if (directory.exists) {
@@ -244,6 +266,10 @@ async function deleteEvidenceDirectory(completionId: string): Promise<void> {
   } catch {
     // Orphaned evidence cleanup is best-effort and must not mask the real error.
   }
+}
+
+async function deleteEvidenceDirectory(completionId: string): Promise<void> {
+  return withEvidenceWriteLock(() => deleteEvidenceDirectoryUnlocked(completionId));
 }
 
 export function createCompletionEvidenceService(): CompletionEvidenceService {

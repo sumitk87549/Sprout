@@ -2,6 +2,8 @@ import { Alert } from 'react-native';
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { useRouter } from 'expo-router';
 
+import { formatLongDate, parseDateKey } from '@/lib/date';
+
 import type { FocusSessionService } from '@/features/timer/services/focus-session-service';
 import { TaskCompletionScreen } from '@/features/tasks/task-completion-screen';
 import { TaskDetailsScreen } from '@/features/tasks/task-details-screen';
@@ -30,6 +32,7 @@ function task(overrides: Partial<TaskRecord> = {}): TaskRecord {
     id: 'task-1',
     title: 'Write Phase 3 tests',
     description: 'Cover tasks and completions',
+    scheduledDate: null,
     status: 'open',
     createdAt: '2025-01-01T09:00:00.000Z',
     updatedAt: '2025-01-01T09:00:00.000Z',
@@ -129,7 +132,11 @@ describe('task screens', () => {
     await fireEvent.changeText(screen.getByTestId('task-description-input'), 'Details');
     await fireEvent.press(screen.getByTestId('save-task-button'));
 
-    expect(service.createTask).toHaveBeenCalledWith({ title: '  New task  ', description: 'Details' });
+    expect(service.createTask).toHaveBeenCalledWith({
+      title: '  New task  ',
+      description: 'Details',
+      scheduledDate: null,
+    });
     expect(mockBack).toHaveBeenCalled();
   });
 
@@ -145,8 +152,52 @@ describe('task screens', () => {
     expect(service.updateTaskDetails).toHaveBeenCalledWith('task-1', {
       title: 'Renamed task',
       description: 'Cover tasks and completions',
+      scheduledDate: null,
     });
     expect(mockBack).toHaveBeenCalled();
+  });
+
+  it('prefills a scheduled date from the calendar route and clears it before saving', async () => {
+    const service = taskService();
+    const scheduledDate = '2025-06-17';
+
+    await render(
+      <TaskFormScreen
+        initialScheduledDate={scheduledDate}
+        mode="create"
+        taskService={service}
+      />,
+    );
+
+    expect(screen.getByText(formatLongDate(parseDateKey(scheduledDate)!))).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId('task-title-input'), 'Calendar task');
+    await fireEvent.press(screen.getByTestId('clear-schedule-date-button'));
+    expect(screen.getByText('Not scheduled')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('save-task-button'));
+
+    expect(service.createTask).toHaveBeenCalledWith({
+      title: 'Calendar task',
+      description: '',
+      scheduledDate: null,
+    });
+  });
+
+  it('preserves an existing scheduled date when editing task details', async () => {
+    const service = taskService({
+      getTask: jest.fn(async () => task({ scheduledDate: '2025-06-18' })),
+    });
+
+    await render(<TaskFormScreen mode="edit" taskId="task-1" taskService={service} />);
+
+    expect(await screen.findByText(formatLongDate(parseDateKey('2025-06-18')!))).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId('task-title-input'), 'Renamed planned task');
+    await fireEvent.press(screen.getByTestId('save-task-button'));
+
+    expect(service.updateTaskDetails).toHaveBeenCalledWith('task-1', {
+      title: 'Renamed planned task',
+      description: 'Cover tasks and completions',
+      scheduledDate: '2025-06-18',
+    });
   });
 
   it('renders task details and reopens a completed task', async () => {
@@ -242,6 +293,29 @@ describe('task screens', () => {
       expect.any(String),
       expect.any(Array),
     );
+  });
+
+  it('recovers a pending Android photo once for the completion flow', async () => {
+    const completions = completionService();
+    const recoverPendingPhoto = jest.fn(
+      async (): Promise<ProcessedEvidencePhoto | null> => processedPhoto(),
+    );
+    const evidence = evidenceService({ recoverPendingPhoto });
+
+    await render(
+      <TaskCompletionScreen
+        taskId="task-1"
+        taskService={taskService()}
+        completionService={completions}
+        evidenceService={evidence}
+        focusService={focusService()}
+      />,
+    );
+
+    expect(await screen.findByTestId('remove-photo-0')).toBeTruthy();
+    expect(await screen.findByText('Write Phase 3 tests')).toBeTruthy();
+    expect(recoverPendingPhoto).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('remove-photo-1')).toBeNull();
   });
 
   it('lists archived tasks with history metadata and restores one', async () => {

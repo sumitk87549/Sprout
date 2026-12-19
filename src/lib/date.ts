@@ -30,6 +30,34 @@ export function toDateKey(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+const DATE_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export function parseDateKey(value: string): Date | null {
+  const match = DATE_KEY_PATTERN.exec(value);
+  if (!match) {
+    return null;
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+
+  return date;
+}
+
+export function isDateKey(value: string): boolean {
+  return parseDateKey(value) !== null;
+}
+
 export function isSameDay(a: Date, b: Date): boolean {
   return toDateKey(a) === toDateKey(b);
 }
@@ -49,6 +77,34 @@ export function getLocalDayRange(date: Date): { start: Date; end: Date } {
   const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   const end = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
   return { start, end };
+}
+
+export function getLocalMonthRange(
+  year: number,
+  monthIndex: number,
+): { start: Date; endExclusive: Date } {
+  return {
+    start: new Date(year, monthIndex, 1),
+    endExclusive: new Date(year, monthIndex + 1, 1),
+  };
+}
+
+export function getLocalWeekRange(date: Date): { start: Date; endExclusive: Date } {
+  const day = date.getDay();
+  const daysSinceMonday = (day + 6) % 7;
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate() - daysSinceMonday);
+  const endExclusive = new Date(
+    start.getFullYear(),
+    start.getMonth(),
+    start.getDate() + 7,
+  );
+  return { start, endExclusive };
+}
+
+export function formatTime(date: Date): string {
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${hours}:${minutes}`;
 }
 
 export function formatElapsedMs(elapsedMs: number): string {

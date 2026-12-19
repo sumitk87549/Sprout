@@ -20,23 +20,26 @@ Future versions may add community-based task tracking, shared goals, social acco
 
 ## Current status
 
-Phase 3 adds persistent local tasks, explicit completion records, optional notes, and up to three local photo proofs:
+Phase 4B adds a real local Profile with lifetime focus/completion stats, streak, weekly activity, and recent activity on top of the persistent task/completion foundation:
 
 - Expo SDK 58 with React Native and TypeScript strict mode.
 - Expo Router navigation under `src/app`.
 - Native bottom tabs for Today, Calendar, and Profile.
-- Persistent SQLite `tasks`, `task_completions`, and `completion_attachments` tables with versioned migrations.
+- Persistent SQLite `tasks`, `focus_sessions`, `task_completions`, and `completion_attachments` tables with versioned migrations through schema version 3.
+- Optional `tasks.scheduled_date` (`YYYY-MM-DD`) for planned local calendar days, with native date selection in task create/edit and Calendar-day prefill.
+- A real SQLite-backed Calendar for planned tasks, focus sessions, and completions with month markers, selected-day details, notes, and photo thumbnails.
+- A real local Profile with lifetime focused time, completion events, current streak, Monday-Sunday weekly chart, and merged recent activity; no fabricated account identity.
 - Task create/edit/details/archive/reopen flows and repository-backed Today task lists.
 - A dedicated completion workflow with an optional note and up to three camera/gallery photos stored in app-owned documents storage.
 - A working count-up focus timer backed by local `focus_sessions` persistence; completed/archived tasks cannot start new sessions until reopened.
-- Real Today focused-time/session summaries, recent sessions, open tasks, completed tasks, and completions-today count.
+- Real Today focused-time/session summaries, recent sessions, open tasks, completed tasks, and a completions-today count from `task_completions`.
 - Light and dark Sprout theme tokens for color, typography, spacing, radii, and shadows.
 - Reusable screen, button, card, task, stat, section, and empty-state components.
 - Feature modules for Today, Timer, Tasks, Calendar, and Profile.
 - Jest 30, `jest-expo`, and React Native Testing Library test coverage.
 - Project documentation and agent instructions.
 
-Authentication, backend sync, calendar/profile history integration, notifications, and social/community features are not implemented yet. Persistence and photo evidence are local-first and on-device.
+Authentication, backend sync, expanded profile analytics, notifications, recurring tasks, and social/community features are not implemented yet. Persistence, photo evidence, scheduled dates, calendar activity, and profile statistics are local-first and on-device.
 
 ## Technology stack
 
@@ -49,6 +52,7 @@ Authentication, backend sync, calendar/profile history integration, notification
 - `expo-sqlite` `~58.0.19` for local persistence
 - `expo-crypto` `~58.0.9` for UUID generation
 - `expo-image-picker` `~58.0.10`, `expo-image-manipulator` `~58.0.16`, and `expo-file-system` `~58.0.18` for local photo evidence
+- `@react-native-community/datetimepicker` `9.2.1` for native task schedule-date selection
 - npm
 
 ## Prerequisites

@@ -5,7 +5,13 @@ import { useColorScheme } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { DatabaseProvider } from '@/lib/database';
+import type { DatabaseExecutor } from '@/lib/database/serialized-database';
+import { reconcileCompletionEvidenceForDatabase } from '@/features/tasks/services/completion-evidence-reconciliation';
 import { useTheme } from '@/theme';
+
+async function prepareDatabase(database: DatabaseExecutor): Promise<void> {
+  await reconcileCompletionEvidenceForDatabase(database);
+}
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
@@ -14,7 +20,7 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <SafeAreaProvider>
-        <DatabaseProvider>
+        <DatabaseProvider onBeforeReady={prepareDatabase}>
           <Stack
             screenOptions={{
               headerShown: false,

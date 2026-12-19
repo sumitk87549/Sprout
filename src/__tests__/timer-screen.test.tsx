@@ -192,6 +192,7 @@ describe('TimerScreen', () => {
       id: 'task-1',
       title: 'Write tests',
       description: null,
+      scheduledDate: null,
       status: 'completed',
       createdAt: '2025-01-01T09:00:00.000Z',
       updatedAt: '2025-01-01T09:00:00.000Z',

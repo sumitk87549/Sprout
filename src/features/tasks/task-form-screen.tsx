@@ -5,9 +5,11 @@ import { useRouter } from 'expo-router';
 import { Button } from '@/components/button';
 import { ScreenContainer } from '@/components/screen-container';
 import { ScreenHeader } from '@/components/screen-header';
+import { isDateKey } from '@/lib/date';
 import { useTheme } from '@/theme';
 import type { TaskRecord } from '@/types';
 
+import { ScheduleDateField } from './components/schedule-date-field';
 import {
   MAX_TASK_DESCRIPTION_LENGTH,
   MAX_TASK_TITLE_LENGTH,
@@ -18,6 +20,7 @@ import type { TaskService } from './services/task-service';
 interface TaskFormScreenProps {
   mode: 'create' | 'edit';
   taskId?: string;
+  initialScheduledDate?: string | null;
   taskService?: TaskService | null;
 }
 
@@ -28,13 +31,21 @@ function toErrorMessage(cause: unknown, fallback: string): string {
   return fallback;
 }
 
-export function TaskFormScreen({ mode, taskId, taskService: taskServiceOverride }: TaskFormScreenProps) {
+export function TaskFormScreen({
+  mode,
+  taskId,
+  initialScheduledDate,
+  taskService: taskServiceOverride,
+}: TaskFormScreenProps) {
   const router = useRouter();
   const theme = useTheme();
   const service = useTaskService(taskServiceOverride ?? null);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [scheduledDate, setScheduledDate] = useState<string | null>(() =>
+    initialScheduledDate && isDateKey(initialScheduledDate) ? initialScheduledDate : null,
+  );
   const [loadingTask, setLoadingTask] = useState(mode === 'edit' && Boolean(taskId));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +68,7 @@ export function TaskFormScreen({ mode, taskId, taskService: taskServiceOverride 
         }
         setTitle(task.title);
         setDescription(task.description ?? '');
+        setScheduledDate(task.scheduledDate);
       } catch (cause) {
         if (!cancelled) {
           setError(toErrorMessage(cause, 'The task could not be loaded.'));
@@ -91,9 +103,9 @@ export function TaskFormScreen({ mode, taskId, taskService: taskServiceOverride 
     setError(null);
     try {
       if (mode === 'edit' && taskId) {
-        await service.updateTaskDetails(taskId, { title, description });
+        await service.updateTaskDetails(taskId, { title, description, scheduledDate });
       } else {
-        await service.createTask({ title, description });
+        await service.createTask({ title, description, scheduledDate });
       }
       router.back();
     } catch (cause) {
@@ -170,6 +182,8 @@ export function TaskFormScreen({ mode, taskId, taskService: taskServiceOverride 
               {description.trim().length}/{MAX_TASK_DESCRIPTION_LENGTH}
             </Text>
           </View>
+
+          <ScheduleDateField onChange={setScheduledDate} value={scheduledDate} />
 
           {error ? (
             <Text style={[theme.typography.body, { color: theme.colors.textSecondary }]}>

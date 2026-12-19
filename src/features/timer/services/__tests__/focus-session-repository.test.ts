@@ -1,4 +1,4 @@
-import type { SQLiteDatabase } from 'expo-sqlite';
+import type { TransactionalDatabase } from '@/lib/database/serialized-database';
 
 import type { FocusSessionRecord } from '@/types';
 
@@ -32,8 +32,8 @@ class FakeSqliteDatabase {
     return { lastInsertRowId: 1, changes: 1 };
   }
 
-  async withExclusiveTransactionAsync(task: (txn: this) => Promise<void>) {
-    await task(this);
+  async withTransactionAsync<T>(task: (txn: this) => Promise<T>): Promise<T> {
+    return task(this);
   }
 }
 
@@ -76,7 +76,7 @@ describe('sqlite focus session repository', () => {
   it('loads the active session with parameterized status values', async () => {
     const db = new FakeSqliteDatabase();
     db.firstRow = sessionRow({ status: 'paused', paused_at: '2025-01-01T09:05:00.000Z' });
-    const repository = createSqliteFocusSessionRepository(db as unknown as SQLiteDatabase);
+    const repository = createSqliteFocusSessionRepository(db as unknown as TransactionalDatabase);
 
     const session = await repository.getActiveSession();
 
@@ -93,7 +93,7 @@ describe('sqlite focus session repository', () => {
   it('inserts a new session inside an exclusive transaction when none is active', async () => {
     const db = new FakeSqliteDatabase();
     db.firstRow = null;
-    const repository = createSqliteFocusSessionRepository(db as unknown as SQLiteDatabase);
+    const repository = createSqliteFocusSessionRepository(db as unknown as TransactionalDatabase);
     const session = sessionRecord({ id: 'new-session' });
 
     await repository.createSession(session);
@@ -117,7 +117,7 @@ describe('sqlite focus session repository', () => {
   it('rejects creating a session while another is active', async () => {
     const db = new FakeSqliteDatabase();
     db.firstRow = sessionRow({ id: 'active-session', status: 'running' });
-    const repository = createSqliteFocusSessionRepository(db as unknown as SQLiteDatabase);
+    const repository = createSqliteFocusSessionRepository(db as unknown as TransactionalDatabase);
 
     await expect(repository.createSession(sessionRecord({ id: 'second' }))).rejects.toBeInstanceOf(
       ActiveFocusSessionExistsError,
@@ -129,7 +129,7 @@ describe('sqlite focus session repository', () => {
 
   it('updates mutable session fields by id', async () => {
     const db = new FakeSqliteDatabase();
-    const repository = createSqliteFocusSessionRepository(db as unknown as SQLiteDatabase);
+    const repository = createSqliteFocusSessionRepository(db as unknown as TransactionalDatabase);
     const session = sessionRecord({
       status: 'stopped',
       endedAt: '2025-01-01T09:10:00.000Z',
@@ -148,7 +148,7 @@ describe('sqlite focus session repository', () => {
   it('lists sessions started inside a local day range', async () => {
     const db = new FakeSqliteDatabase();
     db.allRows = [sessionRow()];
-    const repository = createSqliteFocusSessionRepository(db as unknown as SQLiteDatabase);
+    const repository = createSqliteFocusSessionRepository(db as unknown as TransactionalDatabase);
 
     const sessions = await repository.listSessionsStartedBetween(
       '2025-01-01T00:00:00.000Z',
@@ -168,7 +168,7 @@ describe('sqlite focus session repository', () => {
   it('aggregates task focus stats without a recent-session limit', async () => {
     const db = new FakeSqliteDatabase();
     db.firstRow = { session_count: 105, focused_ms: 6_300_000.4 };
-    const repository = createSqliteFocusSessionRepository(db as unknown as SQLiteDatabase);
+    const repository = createSqliteFocusSessionRepository(db as unknown as TransactionalDatabase);
 
     const stats = await repository.getTaskFocusStats(
       'task-1',

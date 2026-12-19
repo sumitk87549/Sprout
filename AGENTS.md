@@ -16,9 +16,9 @@ Future direction includes community-based task tracking, social accountability, 
 
 ## Current MVP scope
 
-Phases 0, 0.1, 1, 2, and 3 are implemented. The app contains Expo Router navigation, native Today/Calendar/Profile tabs, persistent SQLite tasks/focus sessions/completion records/attachment metadata, a working count-up focus timer, task CRUD/details/completion flows with optional local photo proof, mocked calendar/profile data, theme tokens, reusable components, Jest/RNTL tests, and documentation.
+Phases 0, 0.1, 1, 2, 3, 3.0.1, 3.1, 4A, and 4B are implemented. The app contains Expo Router navigation, native Today/Calendar/Profile tabs, persistent SQLite tasks/focus sessions/completion records/attachment metadata plus optional task `scheduled_date`, a working count-up focus timer, task CRUD/details/completion flows with optional local photo proof, serialized SQLite transaction/recovery hardening, a real SQLite-backed calendar for planned tasks/focus sessions/completions, a real local Profile with lifetime stats/streak/weekly chart/recent activity, theme tokens, reusable components, Jest/RNTL tests, and documentation.
 
-Do not implement Phase 4 or later features unless explicitly requested. In particular, do not add authentication, backend sync, notifications, calendar/profile history integration, or social/community functionality.
+Do not implement Phase 4C or later features unless explicitly requested. In particular, do not add authentication, backend sync, notifications, profile editing/analytics expansion, or social/community functionality.
 
 ## Technology stack and architecture
 
@@ -45,6 +45,10 @@ Architecture rules:
 - Separate UI, domain logic, and infrastructure.
 - Access persistence through repositories or service boundaries, not directly from screens.
 - Keep SQLite initialization/migrations in `src/lib/database` and task/focus-session/completion queries in feature services; UI and hooks must not issue SQL.
+- Route runtime SQLite access through `createSerializedDatabase` in `src/lib/database/serialized-database.ts`; do not call `expo-sqlite` transaction APIs directly outside migrations, and keep foreign-key enforcement enabled on the managed connection.
+- Run completion-evidence reconciliation only through the post-migration `onBeforeReady` path; do not perform broad filesystem cleanup or delete files outside `Documents/Sprout/completion-evidence`.
+- Store `tasks.scheduled_date` as a date-only `YYYY-MM-DD` local calendar string; never derive it with UTC `toISOString().slice(0, 10)`, and keep scheduled dates, session start dates, and completion dates as separate concepts.
+- Keep calendar SQL inside typed repositories/services and use local `[start, nextStart)` timestamp ranges for day/month activity; focus sessions are attributed to the local day they started.
 - Generated `android/` and `ios/` directories are managed by Expo/Continuous Native Generation. Never edit them by hand.
 
 ## Expo and dependency rules
@@ -93,7 +97,7 @@ Architecture rules:
 - The current test stack is Jest 30, `jest-expo`, `@types/jest`, and `@testing-library/react-native`.
 - Before considering a task complete, run `npm run typecheck`, `npm run lint`, `npm test`, and `npx @expo/agent-cli doctor` (or `npx expo-doctor` when the agent CLI is unavailable).
 - Keep tests in `src/__tests__` or feature-local `__tests__` directories; do not place tests inside `src/app` route files.
-- Add meaningful automated tests for domain logic, persistence, timer behavior, task/completion rules, and photo-evidence storage; avoid tests that only mirror static markup.
+- Add meaningful automated tests for domain logic, persistence, timer behavior, task/completion rules, photo-evidence storage, foreign-key enforcement, transaction rollback/serialization, orphaned-evidence reconciliation, and picker recovery; avoid tests that only mirror static markup.
 - Prefer tests that describe user-visible or domain behavior rather than implementation details.
 - Verify that `npm run start` can start the Expo development server when navigation or app startup changes.
 - Do not claim Android or iOS device/build testing unless it was actually performed.

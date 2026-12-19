@@ -1,11 +1,14 @@
-import type { SQLiteBindParams, SQLiteDatabase, SQLiteRunResult } from 'expo-sqlite';
-
+import type {
+  DatabaseExecutor,
+  TransactionalDatabase,
+} from '@/lib/database/serialized-database';
 import type { FocusSessionRecord, FocusSessionStatus, TaskFocusStats } from '@/types';
 
-export interface FocusSessionDatabase {
-  getFirstAsync<T>(source: string, params: SQLiteBindParams): Promise<T | null>;
-  getAllAsync<T>(source: string, params: SQLiteBindParams): Promise<T[]>;
-  runAsync(source: string, params: SQLiteBindParams): Promise<SQLiteRunResult>;
+export type FocusSessionDatabase = DatabaseExecutor;
+
+export interface DailyFocusStat {
+  dateKey: string;
+  focusedMs: number;
 }
 
 export interface FocusSessionRepository {
@@ -17,8 +20,17 @@ export interface FocusSessionRepository {
     endIso: string,
     limit?: number,
   ): Promise<FocusSessionRecord[]>;
+  listSessionStartTimestampsBetween(startIso: string, endIso: string): Promise<string[]>;
   listSessionsForTask(taskId: string, limit?: number): Promise<FocusSessionRecord[]>;
   getTaskFocusStats(taskId: string, nowIso: string): Promise<TaskFocusStats>;
+  getDayFocusStats(startIso: string, endIso: string, nowIso: string): Promise<TaskFocusStats>;
+  getLifetimeFocusStats(nowIso: string): Promise<TaskFocusStats>;
+  listFocusedDayKeys(nowIso: string): Promise<string[]>;
+  listDailyFocusStats(
+    startIso: string,
+    endIso: string,
+    nowIso: string,
+  ): Promise<DailyFocusStat[]>;
   createSession(session: FocusSessionRecord): Promise<void>;
   updateSession(session: FocusSessionRecord): Promise<void>;
 }
@@ -62,6 +74,35 @@ const SESSION_COLUMNS = `
 `;
 
 const ACTIVE_STATUSES: FocusSessionStatus[] = ['running', 'paused'];
+
+const FOCUSED_MS_SQL = `MAX(
+  0,
+  CASE
+    WHEN status = 'stopped' THEN COALESCE(
+      elapsed_ms,
+      MAX(
+        0,
+        (julianday(COALESCE(ended_at, now_value)) - julianday(started_at)) * 86400000
+          - MAX(0, accumulated_pause_ms)
+      )
+    )
+    WHEN status = 'paused' THEN
+      CASE
+        WHEN paused_at IS NULL THEN 0
+        ELSE MAX(
+          0,
+          (julianday(paused_at) - julianday(started_at)) * 86400000
+            - MAX(0, accumulated_pause_ms)
+        )
+      END
+    WHEN status = 'running' THEN MAX(
+      0,
+      (julianday(now_value) - julianday(started_at)) * 86400000
+        - MAX(0, accumulated_pause_ms)
+    )
+    ELSE 0
+  END
+)`;
 
 function mapFocusSessionRow(row: FocusSessionRow): FocusSessionRecord {
   if (!ACTIVE_STATUSES.includes(row.status) && row.status !== 'stopped') {
@@ -148,6 +189,20 @@ async function listFocusSessionsStartedBetween(
   return rows.map(mapFocusSessionRow);
 }
 
+async function listSessionStartTimestampsBetween(
+  db: FocusSessionDatabase,
+  startIso: string,
+  endIso: string,
+): Promise<string[]> {
+  const rows = await db.getAllAsync<{ started_at: string }>(
+    `SELECT started_at
+     FROM focus_sessions
+     WHERE started_at >= ? AND started_at < ?`,
+    [startIso, endIso],
+  );
+  return rows.map((row) => row.started_at);
+}
+
 async function listFocusSessionsForTask(
   db: FocusSessionDatabase,
   taskId: string,
@@ -173,33 +228,7 @@ async function getTaskFocusStats(
   const row = await db.getFirstAsync<{ session_count: number; focused_ms: number | null }>(
     `WITH current_now(now_value) AS (SELECT ?)
      SELECT COUNT(*) AS session_count,
-            SUM(
-              CASE
-                WHEN status = 'stopped' THEN COALESCE(
-                  elapsed_ms,
-                  MAX(
-                    0,
-                    (julianday(COALESCE(ended_at, now_value)) - julianday(started_at)) * 86400000
-                      - MAX(0, accumulated_pause_ms)
-                  )
-                )
-                WHEN status = 'paused' THEN
-                  CASE
-                    WHEN paused_at IS NULL THEN 0
-                    ELSE MAX(
-                      0,
-                      (julianday(paused_at) - julianday(started_at)) * 86400000
-                        - MAX(0, accumulated_pause_ms)
-                    )
-                  END
-                WHEN status = 'running' THEN MAX(
-                  0,
-                  (julianday(now_value) - julianday(started_at)) * 86400000
-                    - MAX(0, accumulated_pause_ms)
-                )
-                ELSE 0
-              END
-            ) AS focused_ms
+            SUM(${FOCUSED_MS_SQL}) AS focused_ms
      FROM focus_sessions, current_now
      WHERE task_id = ?`,
     [nowIso, taskId],
@@ -209,6 +238,83 @@ async function getTaskFocusStats(
     focusedMs: Math.max(0, Math.round(Number(row?.focused_ms ?? 0))),
     sessionCount: Number(row?.session_count ?? 0),
   };
+}
+
+async function getDayFocusStats(
+  db: FocusSessionDatabase,
+  startIso: string,
+  endIso: string,
+  nowIso: string,
+): Promise<TaskFocusStats> {
+  const row = await db.getFirstAsync<{ session_count: number; focused_ms: number | null }>(
+    `WITH current_now(now_value) AS (SELECT ?)
+     SELECT COUNT(*) AS session_count,
+            SUM(${FOCUSED_MS_SQL}) AS focused_ms
+     FROM focus_sessions, current_now
+     WHERE started_at >= ? AND started_at < ?`,
+    [nowIso, startIso, endIso],
+  );
+
+  return {
+    focusedMs: Math.max(0, Math.round(Number(row?.focused_ms ?? 0))),
+    sessionCount: Number(row?.session_count ?? 0),
+  };
+}
+
+async function getLifetimeFocusStats(
+  db: FocusSessionDatabase,
+  nowIso: string,
+): Promise<TaskFocusStats> {
+  const row = await db.getFirstAsync<{ session_count: number; focused_ms: number | null }>(
+    `WITH current_now(now_value) AS (SELECT ?)
+     SELECT COUNT(*) AS session_count,
+            SUM(${FOCUSED_MS_SQL}) AS focused_ms
+     FROM focus_sessions, current_now`,
+    [nowIso],
+  );
+
+  return {
+    focusedMs: Math.max(0, Math.round(Number(row?.focused_ms ?? 0))),
+    sessionCount: Number(row?.session_count ?? 0),
+  };
+}
+
+async function listFocusedDayKeys(
+  db: FocusSessionDatabase,
+  nowIso: string,
+): Promise<string[]> {
+  const rows = await db.getAllAsync<{ day_key: string }>(
+    `WITH current_now(now_value) AS (SELECT ?)
+     SELECT DISTINCT date(started_at, 'localtime') AS day_key
+     FROM focus_sessions, current_now
+     WHERE date(started_at, 'localtime') IS NOT NULL
+       AND ${FOCUSED_MS_SQL} > 0`,
+    [nowIso],
+  );
+  return rows.map((row) => row.day_key);
+}
+
+async function listDailyFocusStats(
+  db: FocusSessionDatabase,
+  startIso: string,
+  endIso: string,
+  nowIso: string,
+): Promise<DailyFocusStat[]> {
+  const rows = await db.getAllAsync<{ date_key: string; focused_ms: number | null }>(
+    `WITH current_now(now_value) AS (SELECT ?)
+     SELECT date(started_at, 'localtime') AS date_key,
+            SUM(${FOCUSED_MS_SQL}) AS focused_ms
+     FROM focus_sessions, current_now
+     WHERE started_at >= ? AND started_at < ?
+       AND date(started_at, 'localtime') IS NOT NULL
+     GROUP BY date(started_at, 'localtime')`,
+    [nowIso, startIso, endIso],
+  );
+
+  return rows.map((row) => ({
+    dateKey: row.date_key,
+    focusedMs: Math.max(0, Math.round(Number(row.focused_ms ?? 0))),
+  }));
 }
 
 async function insertFocusSession(
@@ -279,7 +385,7 @@ async function updateFocusSession(
 }
 
 export function createSqliteFocusSessionRepository(
-  db: SQLiteDatabase,
+  db: TransactionalDatabase,
 ): FocusSessionRepository {
   return {
     getActiveSession: () => getActiveFocusSession(db),
@@ -287,10 +393,18 @@ export function createSqliteFocusSessionRepository(
     listSessions: (limit) => listFocusSessions(db, limit),
     listSessionsStartedBetween: (startIso, endIso, limit) =>
       listFocusSessionsStartedBetween(db, startIso, endIso, limit),
+    listSessionStartTimestampsBetween: (startIso, endIso) =>
+      listSessionStartTimestampsBetween(db, startIso, endIso),
     listSessionsForTask: (taskId, limit) => listFocusSessionsForTask(db, taskId, limit),
     getTaskFocusStats: (taskId, nowIso) => getTaskFocusStats(db, taskId, nowIso),
+    getDayFocusStats: (startIso, endIso, nowIso) =>
+      getDayFocusStats(db, startIso, endIso, nowIso),
+    getLifetimeFocusStats: (nowIso) => getLifetimeFocusStats(db, nowIso),
+    listFocusedDayKeys: (nowIso) => listFocusedDayKeys(db, nowIso),
+    listDailyFocusStats: (startIso, endIso, nowIso) =>
+      listDailyFocusStats(db, startIso, endIso, nowIso),
     async createSession(session) {
-      await db.withExclusiveTransactionAsync(async (txn) => {
+      await db.withTransactionAsync(async (txn) => {
         const activeSession = await getActiveFocusSession(txn);
         if (activeSession) {
           throw new ActiveFocusSessionExistsError(activeSession);

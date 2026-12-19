@@ -1,21 +1,46 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import type { CalendarActivityCounts } from './services/calendar-service';
 import type { CalendarDay } from '@/lib/calendar';
 import { formatLongDate } from '@/lib/date';
 import { useTheme } from '@/theme';
 
 interface CalendarDayCellProps {
   day: CalendarDay;
-  hasActivity: boolean;
+  activity?: CalendarActivityCounts;
   isSelected: boolean;
   onPress: () => void;
 }
 
-export function CalendarDayCell({ day, hasActivity, isSelected, onPress }: CalendarDayCellProps) {
+function activityDescription(activity: CalendarActivityCounts | undefined): string {
+  if (!activity) {
+    return '';
+  }
+  const parts: string[] = [];
+  if (activity.plannedTasks > 0) {
+    parts.push(`${activity.plannedTasks} planned task${activity.plannedTasks === 1 ? '' : 's'}`);
+  }
+  if (activity.focusSessions > 0) {
+    parts.push(`${activity.focusSessions} focus session${activity.focusSessions === 1 ? '' : 's'}`);
+  }
+  if (activity.completions > 0) {
+    parts.push(`${activity.completions} completion${activity.completions === 1 ? '' : 's'}`);
+  }
+  return parts.length > 0 ? `, ${parts.join(', ')}` : '';
+}
+
+export function CalendarDayCell({ day, activity, isSelected, onPress }: CalendarDayCellProps) {
   const theme = useTheme();
-  const accessibilityLabel = `${formatLongDate(day.date)}${
-    hasActivity ? ', activity' : ''
-  }${isSelected ? ', selected' : ''}`;
+  const accessibilityLabel = `${formatLongDate(day.date)}${activityDescription(
+    activity,
+  )}${isSelected ? ', selected' : ''}`;
+  const markers = activity
+    ? [
+        activity.plannedTasks > 0 ? theme.colors.primary : null,
+        activity.focusSessions > 0 ? theme.colors.accent : null,
+        activity.completions > 0 ? theme.colors.textSecondary : null,
+      ].filter((color): color is string => color !== null)
+    : [];
 
   return (
     <Pressable
@@ -30,6 +55,7 @@ export function CalendarDayCell({ day, hasActivity, isSelected, onPress }: Calen
           backgroundColor: isSelected ? theme.colors.primarySoft : 'transparent',
           borderColor: isSelected || day.isToday ? theme.colors.primary : theme.colors.border,
           borderRadius: theme.radius.md,
+          borderCurve: 'continuous',
           borderWidth: isSelected ? 2 : StyleSheet.hairlineWidth,
           gap: 2,
           opacity: pressed ? 0.75 : 1,
@@ -44,18 +70,23 @@ export function CalendarDayCell({ day, hasActivity, isSelected, onPress }: Calen
         ]}>
         {day.dayOfMonth}
       </Text>
-      {hasActivity ? (
-        <View
-          style={[
-            styles.activityDot,
-            {
-              backgroundColor: theme.colors.accent,
-              borderRadius: theme.radius.full,
-              height: 6,
-              width: 6,
-            },
-          ]}
-        />
+      {markers.length > 0 ? (
+        <View style={styles.markers}>
+          {markers.map((color, index) => (
+            <View
+              key={`${day.key}-marker-${index}`}
+              style={[
+                styles.activityDot,
+                {
+                  backgroundColor: color,
+                  borderRadius: theme.radius.full,
+                  height: 6,
+                  width: 6,
+                },
+              ]}
+            />
+          ))}
+        </View>
       ) : null}
     </Pressable>
   );
@@ -66,7 +97,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flex: 1,
     justifyContent: 'center',
-    minHeight: 48,
+    minHeight: 52,
+  },
+  markers: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 2,
+    justifyContent: 'center',
+    minHeight: 6,
   },
   activityDot: {
     flexShrink: 0,

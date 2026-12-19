@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useTheme } from '@/theme';
-import type { WeeklyActivityPoint } from './mock-data';
+import type { WeeklyActivityPoint } from './types';
 
 interface WeeklyActivityChartProps {
   data: readonly WeeklyActivityPoint[];
@@ -9,22 +9,20 @@ interface WeeklyActivityChartProps {
 
 export function WeeklyActivityChart({ data }: WeeklyActivityChartProps) {
   const theme = useTheme();
+  const maxFocusedMs = Math.max(0, ...data.map((point) => point.focusedMs));
 
   return (
-    <View
-      accessibilityLabel="Weekly productivity chart"
-      accessible
-      style={[styles.container, { gap: theme.spacing.sm }]}>
+    <View accessibilityLabel="Weekly productivity chart" accessible style={[styles.container, { gap: theme.spacing.sm }]}>
       <View style={styles.chart}>
-        {data.map((point, index) => (
-          <View key={`${point.label}-${index}`} style={styles.column}>
+        {data.map((point) => (
+          <View key={point.key} style={styles.column}>
             <View
               style={[
                 styles.bar,
                 {
-                  backgroundColor: theme.colors.primary,
+                  backgroundColor: point.isToday ? theme.colors.accent : theme.colors.primary,
                   borderRadius: theme.radius.sm,
-                  height: Math.max(point.value * 72, 4),
+                  height: maxFocusedMs > 0 ? Math.max((point.focusedMs / maxFocusedMs) * 64, point.focusedMs > 0 ? 6 : 4) : 4,
                 },
               ]}
             />
@@ -32,17 +30,17 @@ export function WeeklyActivityChart({ data }: WeeklyActivityChartProps) {
         ))}
       </View>
       <View style={styles.labels}>
-        {data.map((point, index) => (
-          <Text
-            key={`${point.label}-${index}`}
-            style={[
-              styles.dayLabel,
-              theme.typography.caption,
-              { color: theme.colors.textSecondary },
-            ]}
-          >
-            {point.label}
-          </Text>
+        {data.map((point) => (
+          <View key={`${point.key}-label`} style={styles.labelColumn}>
+            <Text style={[theme.typography.caption, { color: point.isToday ? theme.colors.primary : theme.colors.textSecondary, fontWeight: point.isToday ? '700' : '400' }]}>
+              {point.label}
+            </Text>
+            {point.completionCount > 0 ? (
+              <Text style={[theme.typography.caption, { color: theme.colors.textSecondary }]}>
+                +{point.completionCount}
+              </Text>
+            ) : null}
+          </View>
         ))}
       </View>
     </View>
@@ -50,30 +48,10 @@ export function WeeklyActivityChart({ data }: WeeklyActivityChartProps) {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    width: '100%',
-  },
-  chart: {
-    alignItems: 'flex-end',
-    flexDirection: 'row',
-    gap: 8,
-    height: 96,
-  },
-  column: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  bar: {
-    width: '70%',
-    maxWidth: 28,
-  },
-  labels: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  dayLabel: {
-    flex: 1,
-    textAlign: 'center',
-  },
+  container: { width: '100%' },
+  chart: { alignItems: 'flex-end', flexDirection: 'row', gap: 8, height: 96 },
+  column: { alignItems: 'center', flex: 1, justifyContent: 'flex-end' },
+  bar: { width: '70%', maxWidth: 28 },
+  labels: { flexDirection: 'row', gap: 8 },
+  labelColumn: { flex: 1, alignItems: 'center', gap: 1 },
 });

@@ -1,12 +1,13 @@
+import { isDateKey } from '@/lib/date';
 import type { TaskStatus } from '@/types';
 
 export const MAX_TASK_TITLE_LENGTH = 120;
 export const MAX_TASK_DESCRIPTION_LENGTH = 1000;
 
 export class TaskValidationError extends Error {
-  readonly field: 'title' | 'description';
+  readonly field: 'title' | 'description' | 'scheduledDate';
 
-  constructor(field: 'title' | 'description', message: string) {
+  constructor(field: 'title' | 'description' | 'scheduledDate', message: string) {
     super(message);
     this.name = 'TaskValidationError';
     this.field = field;
@@ -33,6 +34,20 @@ export function normalizeTaskDescription(description: string | null | undefined)
   }
   const trimmed = description.trim();
   return trimmed.length === 0 ? null : trimmed;
+}
+
+export function normalizeScheduledDate(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (!isDateKey(trimmed)) {
+    throw new TaskValidationError('scheduledDate', 'Schedule date must be a valid calendar date.');
+  }
+  return trimmed;
 }
 
 export function validateTaskInput(input: {

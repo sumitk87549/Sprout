@@ -105,7 +105,7 @@ export function TodayScreen({
 
       <View style={styles.statsGrid}>
         <StatCard label="Focused time" value={focusedTimeLabel} />
-        <StatCard helper="today" label="Tasks completed" value={tasksCompletedLabel} />
+        <StatCard label="Completions today" value={tasksCompletedLabel} />
         <StatCard
           helper="saved locally"
           label="Focus sessions"

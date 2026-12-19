@@ -2,9 +2,9 @@
 
 ## Product summary
 
-Sprout is a personal productivity and accountability app. The near-term workflow is: create or select a task, run a count-up focus session, optionally complete the task with a note and up to three photographic proofs, save the completion locally, and review tasks/sessions on Today while calendar and profile surfaces remain mocked.
+Sprout is a personal productivity and accountability app. The near-term workflow is: create or select a task, optionally schedule it for a local calendar day, run a count-up focus session, optionally complete the task with a note and up to three photographic proofs, save the completion locally, and review tasks/sessions on Today and Calendar while profile surfaces remain mocked.
 
-Phase 1 established the mobile UI foundation. Phase 2 made the focus timer real and added local SQLite persistence for focus sessions. Phase 3 added persistent tasks, explicit completion records, notes, and local photo evidence. Phase 3.0.1 added the My Tasks management surface for active, completed, and archived tasks. Today’s focus stats, task lists, completions-today count, and My Tasks filters are real local data; calendar scheduling/historical activity and profile statistics remain mocked until Phase 4.
+Phase 1 established the mobile UI foundation. Phase 2 made the focus timer real and added local SQLite persistence for focus sessions. Phase 3 added persistent tasks, explicit completion records, notes, and local photo evidence. Phase 3.0.1 added the My Tasks management surface for active, completed, and archived tasks. Phase 4A replaced mock calendar data with real scheduled-task, focus-session, and completion activity and made Today’s completions count reflect `task_completions` records; profile statistics remain mocked until Phase 4B.
 
 ## Navigation map
 
@@ -25,7 +25,7 @@ Root Stack
 - `src/app/(tabs)/index.tsx` refreshes Today focus data when the tab regains focus.
 - `src/app/timer.tsx` accepts optional `taskId` and `taskTitle` params and presents the timer as a pushed screen with a back affordance.
 - `src/app/tasks.tsx` is the thin My Tasks route for status-filtered task management.
-- `src/app/task/{new,details,edit,complete}.tsx` are thin routes for task creation, details, editing, and completion; they accept an `id` param where needed.
+- `src/app/task/{new,details,edit,complete}.tsx` are thin routes for task creation, details, editing, and completion; they accept an `id` param where needed, and `task/new` accepts an optional `scheduledDate` prefill from Calendar.
 
 ## Screen responsibilities
 
@@ -38,7 +38,7 @@ The landing dashboard introduces Sprout, shows a contextual greeting and current
 - Sprout branding and tagline.
 - Time-aware greeting and long-form date.
 - Real focused-time and focus-session stats for the current local day.
-- Real tasks-completed-today count from local completion records.
+- Real completions-today count from local `task_completions` records.
 - A focus-session card that starts focus for the first open task or prompts task creation when none exist.
 - Recent saved focus sessions for the day.
 - An **Active tasks** list backed by SQLite with per-task **Focus** actions and row navigation to details.
@@ -104,29 +104,32 @@ A dedicated task-management screen backed by the task and focus-session services
 
 Route: `/calendar` inside the Calendar tab.
 
-A productivity-history surface that still uses deterministic mock activity:
+A SQLite-backed productivity-history surface:
 
-- Month header with previous/next controls.
-- Monday-first month grid based on the device's current date.
-- Today highlight and selected-day highlight.
-- Activity dots for days with mock sessions.
-- Selected-day summary stats and session list.
-- Empty state for days without mock activity.
+- Month header with previous/next controls and month/year title.
+- Monday-first month grid padded to full weeks, based on the device's current local date.
+- Today highlight, selected-day highlight, and dimmed adjacent-month cells.
+- Distinct markers for planned tasks (`tasks.scheduled_date`), focus sessions (`focus_sessions.started_at`), and task completions (`task_completions.completed_at`), with a legend.
+- Selected-day summary stats for planned tasks, focused time, focus sessions, and completions.
+- Three separate selected-day sections: planned tasks (including completed/archived with status labels), focus sessions with title snapshots and duration/status, and completion cards with notes and local photo thumbnails or missing-image placeholders.
+- Bounded day lists with an explicit **Show all activity** action when more records exist.
+- Empty, loading, and error states for month and selected-day data.
 
-Month navigation and day selection work locally. Month changes keep the selected day-of-month when possible so the details panel stays aligned with the visible month.
+Month navigation and day selection work locally. Month changes keep the selected day-of-month when possible so the details panel stays aligned with the visible month. Tapping **Add task** on a selected day opens task creation with that local `YYYY-MM-DD` prefilled.
 
 ### Profile
 
 Route: `/profile` inside the Profile tab.
 
-A placeholder profile and progress surface:
+A local profile and productivity surface backed by SQLite:
 
-- Avatar placeholder, display name, handle, and joined date.
-- Total focused time, completed tasks, and current streak.
-- Weekly productivity bar visualization.
-- Recent activity list.
+- Local-profile identity with Sprout branding; no account, handle, joined date, or editable profile fields.
+- Lifetime focused time across all sessions, total completion events, and current consecutive-day streak.
+- Monday-Sunday weekly chart of focused time with completion counts and today highlight.
+- Recent activity feed merging focus sessions and completion events by timestamp, with notes/photo counts and navigation to task details.
+- Empty, loading, and error states; refreshes when the Profile tab regains focus.
 
-No authentication, editing, or account functionality is implemented.
+No authentication, profile editing, avatar uploads, or account functionality is implemented.
 
 ## Main user journey
 
@@ -138,7 +141,7 @@ No authentication, editing, or account functionality is implemented.
 6. User starts, pauses, resumes, or stops the count-up session; stopping asks for confirmation and saves the session locally without completing the task.
 7. User completes the task through the completion workflow, optionally adding a note and up to three photos.
 8. User returns to Today and sees updated task/completion state after the tab regains focus.
-9. User switches to **Calendar** or **Profile** to explore still-mocked history surfaces.
+9. User switches to **Calendar** to review real planned tasks, focus sessions, and completions for any local day, or to **Profile** for still-mocked progress surfaces.
 
 ## Timer states and persistence
 
@@ -151,17 +154,15 @@ At most one running or paused session may exist. Recovery reloads the active ses
 
 ## Mock data boundaries
 
-Mock data is isolated from screen components:
+Mock data is isolated from screen components; Sprout no longer ships feature mock data for Today, Calendar, or Profile.
 
-- `src/features/calendar/mock-data.ts` — deterministic per-day activity generator.
-- `src/features/profile/mock-data.ts` — profile identity, stats, weekly chart points, and recent activity.
-
-Focus sessions, tasks, completions, and attachment metadata are no longer mocked: they are written to and read from SQLite through feature services and `src/lib/database`; photo binaries stay in app-owned file storage. Calendar scheduling and historical activity integration are Phase 4 work; when that phase arrives, repositories/services should replace the remaining calendar/profile mock modules behind the same UI boundaries.
+Focus sessions, tasks, completions, attachment metadata, scheduled dates, calendar activity, and profile statistics are written to and read from SQLite through feature services and `src/lib/database`; photo binaries stay in app-owned file storage.
 
 ## Planned future interactions
 
+- Profile analytics expansion such as monthly views, filters, and session/task breakdowns.
 - History and session detail views.
-- Phase 4 calendar scheduling and historical activity integration backed by persisted sessions/completions.
+- Task recurrence or time-of-day scheduling if explicitly approved.
 - Profile editing once authentication exists.
 - Future shared communities, goals, and accountability features.
 - Optional cloud backup/sync only after an explicit backend phase is approved.

@@ -1,3 +1,4 @@
+import { toDateKey } from '@/lib/date';
 import type { TaskCompletionAttachment, TaskCompletionRecord, TaskRecord, TaskStatus } from '@/types';
 
 import type { TaskRepository } from '../task-repository';
@@ -9,6 +10,7 @@ import {
   MAX_COMPLETION_NOTE_LENGTH,
   createTaskCompletionService,
   type CompletionTransactionDatabase,
+  type CompletionTransactionRepositories,
 } from '../completion-service';
 import type {
   CompletionEvidenceService,
@@ -31,6 +33,30 @@ class InMemoryTaskRepository implements TaskRepository {
 
   async listTasks(status?: TaskStatus) {
     return [...this.tasks.values()].filter((task) => !status || task.status === status);
+  }
+
+  async listTasksScheduledOn(dateKey: string, limit?: number) {
+    return [...this.tasks.values()]
+      .filter((task) => task.scheduledDate === dateKey)
+      .slice(0, limit ?? Number.POSITIVE_INFINITY);
+  }
+
+  async countTasksScheduledOn(dateKey: string) {
+    return [...this.tasks.values()].filter((task) => task.scheduledDate === dateKey).length;
+  }
+
+  async listScheduledDateCountsBetween(startDateKey: string, endDateKeyExclusive: string) {
+    const counts = new Map<string, number>();
+    for (const task of this.tasks.values()) {
+      if (
+        task.scheduledDate &&
+        task.scheduledDate >= startDateKey &&
+        task.scheduledDate < endDateKeyExclusive
+      ) {
+        counts.set(task.scheduledDate, (counts.get(task.scheduledDate) ?? 0) + 1);
+      }
+    }
+    return [...counts.entries()].map(([dateKey, count]) => ({ dateKey, count }));
   }
 
   async createTask(task: TaskRecord) {
@@ -69,10 +95,39 @@ class InMemoryCompletionRepository implements CompletionRepository {
       .sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt));
   }
 
+  async listCompletionsCompletedBetween(startIso: string, endIso: string, limit?: number) {
+    const start = Date.parse(startIso);
+    const end = Date.parse(endIso);
+    return [...this.completions.values()]
+      .filter((completion) => {
+        const completedAt = Date.parse(completion.completedAt);
+        return completedAt >= start && completedAt < end;
+      })
+      .sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt))
+      .slice(0, limit ?? Number.POSITIVE_INFINITY);
+  }
+
   async listAttachmentsForCompletion(completionId: string) {
     return (this.attachments.get(completionId) ?? []).sort(
       (a, b) => a.sortOrder - b.sortOrder,
     );
+  }
+
+  async listAttachmentsForCompletions(completionIds: string[]) {
+    return completionIds
+      .flatMap((completionId) => this.attachments.get(completionId) ?? [])
+      .sort((a, b) => a.completionId.localeCompare(b.completionId) || a.sortOrder - b.sortOrder);
+  }
+
+  async listCompletionTimestampsBetween(startIso: string, endIso: string) {
+    const start = Date.parse(startIso);
+    const end = Date.parse(endIso);
+    return [...this.completions.values()]
+      .filter((completion) => {
+        const completedAt = Date.parse(completion.completedAt);
+        return completedAt >= start && completedAt < end;
+      })
+      .map((completion) => completion.completedAt);
   }
 
   async countCompletionsCompletedBetween(startIso: string, endIso: string) {
@@ -83,19 +138,67 @@ class InMemoryCompletionRepository implements CompletionRepository {
       return completedAt >= start && completedAt < end;
     }).length;
   }
+
+  async countAllCompletions() {
+    return this.completions.size;
+  }
+
+  async listCompletionDayKeys() {
+    return [...new Set([...this.completions.values()].map((completion) => toDateKey(new Date(Date.parse(completion.completedAt)))))];
+  }
+
+  async listDailyCompletionCounts(startIso: string, endIso: string) {
+    const start = Date.parse(startIso);
+    const end = Date.parse(endIso);
+    const byDay = new Map<string, number>();
+    for (const completion of this.completions.values()) {
+      const completedAt = Date.parse(completion.completedAt);
+      if (completedAt >= start && completedAt < end) {
+        const key = toDateKey(new Date(completedAt));
+        byDay.set(key, (byDay.get(key) ?? 0) + 1);
+      }
+    }
+    return [...byDay.entries()].map(([dateKey, count]) => ({ dateKey, count }));
+  }
+
+  async listRecentCompletions(limit = 10) {
+    return [...this.completions.values()]
+      .sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt))
+      .slice(0, limit);
+  }
+
+  async listCompletionIds() {
+    return [...this.completions.keys()];
+  }
+
+  async listAttachments() {
+    return [...this.attachments.values()].flat();
+  }
 }
 
 class FakeDatabase implements CompletionTransactionDatabase {
   failNext = false;
   transactions = 0;
+  private tail: Promise<void> = Promise.resolve();
 
-  async withTransactionAsync(task: () => Promise<void>) {
-    this.transactions += 1;
-    if (this.failNext) {
-      this.failNext = false;
-      throw new Error('database write failed');
-    }
-    await task();
+  constructor(private readonly repositories: CompletionTransactionRepositories) {}
+
+  withTransactionAsync<T>(
+    task: (repositories: CompletionTransactionRepositories) => Promise<T>,
+  ): Promise<T> {
+    const result = this.tail.then(async () => {
+      this.transactions += 1;
+      if (this.failNext) {
+        this.failNext = false;
+        throw new Error('database write failed');
+      }
+      return task(this.repositories);
+    });
+    this.tail = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
   }
 }
 
@@ -146,6 +249,7 @@ function task(overrides: Partial<TaskRecord> = {}): TaskRecord {
     id: 'task-1',
     title: 'Original title',
     description: null,
+    scheduledDate: null,
     status: 'open',
     createdAt: '2025-01-01T08:00:00.000Z',
     updatedAt: '2025-01-01T08:00:00.000Z',
@@ -167,7 +271,7 @@ function photo(index: number): ProcessedEvidencePhoto {
 function createHarness() {
   const taskRepository = new InMemoryTaskRepository();
   const completionRepository = new InMemoryCompletionRepository();
-  const database = new FakeDatabase();
+  const database = new FakeDatabase({ taskRepository, completionRepository });
   const evidenceService = new FakeEvidenceService();
   let id = 0;
   const service = createTaskCompletionService({

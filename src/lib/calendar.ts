@@ -49,3 +49,24 @@ export function buildMonthGrid(
     days.slice(weekIndex * 7, weekIndex * 7 + 7),
   );
 }
+
+export function getMonthGridRange(
+  year: number,
+  monthIndex: number,
+): { start: Date; endExclusive: Date } {
+  const weeks = buildMonthGrid(year, monthIndex, new Date(0));
+  const firstDay = weeks[0]?.[0];
+  const lastDay = weeks.at(-1)?.at(-1);
+  if (!firstDay || !lastDay) {
+    throw new Error('Could not build the calendar month grid.');
+  }
+
+  return {
+    start: firstDay.date,
+    endExclusive: new Date(
+      lastDay.date.getFullYear(),
+      lastDay.date.getMonth(),
+      lastDay.date.getDate() + 1,
+    ),
+  };
+}
