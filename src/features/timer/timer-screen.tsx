@@ -1,25 +1,95 @@
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useWindowDimensions, Alert, ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { ScreenContainer } from '@/components/screen-container';
-import { TaskRow } from '@/components/task-row';
+import { formatElapsedMs } from '@/lib/date';
 import { useTheme } from '@/theme';
 
-import { timerPreview } from './mock-data';
+import { useFocusSessionController } from './hooks/use-focus-session-controller';
+import { useFocusSessionService } from './hooks/use-focus-session-service';
+import type { FocusSessionService } from './services/focus-session-service';
+import type { TimerClock } from './domain/focus-session';
 
-export function TimerScreen() {
+interface TimerScreenProps {
+  taskId?: string | null;
+  taskTitle?: string;
+  service?: FocusSessionService;
+  clock?: TimerClock;
+}
+
+function stateLabel(state: ReturnType<typeof useFocusSessionController>['state']): string {
+  switch (state) {
+    case 'running':
+      return 'Running';
+    case 'paused':
+      return 'Paused';
+    case 'stopped':
+      return 'Session saved';
+    default:
+      return 'Ready';
+  }
+}
+
+export function TimerScreen({
+  taskId = null,
+  taskTitle = '',
+  service,
+  clock,
+}: TimerScreenProps) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
+  const databaseService = useFocusSessionService(service);
+  const controller = useFocusSessionController({
+    service: databaseService,
+    clock,
+    taskId,
+    taskTitle,
+  });
+
   const timerSize = Math.min(width - theme.spacing.xl * 2, 280);
+  const busy = controller.pendingAction !== null;
+  const loading = controller.loading || busy;
+  const displayTaskTitle = controller.session?.taskTitle ?? taskTitle.trim();
+  const currentStateLabel = stateLabel(controller.state);
+
+  const confirmStop = () => {
+    Alert.alert('Stop focus session?', 'This saves the session to your local history.', [
+      { text: 'Keep going', style: 'cancel' },
+      {
+        text: 'Stop session',
+        style: 'destructive',
+        onPress: () => {
+          void controller.stop();
+        },
+      },
+    ]);
+  };
 
   return (
     <ScreenContainer contentContainerStyle={styles.content}>
-      <TaskRow
-        meta={timerPreview.selectedTaskMeta}
-        status="in-progress"
-        testID="timer-selected-task"
-        title={timerPreview.selectedTaskTitle}
-      />
+      <View
+        style={[
+          styles.taskCard,
+          {
+            backgroundColor: theme.colors.surface,
+            borderColor: theme.colors.border,
+            borderRadius: theme.radius.lg,
+            borderCurve: 'continuous',
+            gap: theme.spacing.xs,
+            padding: theme.spacing.lg,
+            width: '100%',
+          },
+        ]}>
+        <Text style={[theme.typography.caption, { color: theme.colors.primary }]}>
+          Focus session · count-up
+        </Text>
+        <Text style={[theme.typography.title, { color: theme.colors.text }]}>
+          {displayTaskTitle || 'No task selected'}
+        </Text>
+        <Text style={[theme.typography.caption, { color: theme.colors.textSecondary }]}>
+          {currentStateLabel} · saved locally
+        </Text>
+      </View>
 
       <View
         style={[
@@ -33,48 +103,52 @@ export function TimerScreen() {
             width: timerSize,
           },
         ]}>
-        <Text style={[theme.typography.display, { color: theme.colors.primary }]}>
-          {timerPreview.timeLabel}
-        </Text>
-        <Text style={[theme.typography.caption, { color: theme.colors.textSecondary }]}>
-          {timerPreview.remainingLabel}
-        </Text>
+        {controller.loading ? (
+          <ActivityIndicator color={theme.colors.primary} size="large" />
+        ) : (
+          <>
+            <Text style={[theme.typography.display, { color: theme.colors.primary }]}>
+              {formatElapsedMs(controller.elapsedMs)}
+            </Text>
+            <Text style={[theme.typography.caption, { color: theme.colors.textSecondary }]}>
+              {controller.state === 'stopped' ? 'Final elapsed' : 'Elapsed'}
+            </Text>
+          </>
+        )}
       </View>
-
-      <Text style={[theme.typography.label, { color: theme.colors.primary, textAlign: 'center' }]}>
-        {timerPreview.sessionLabel}
-      </Text>
 
       <View style={styles.controls}>
         <Button
-          accessibilityLabel="Start timer preview"
-          disabled
-          onPress={() => undefined}
+          accessibilityLabel="Start focus session"
+          disabled={loading || !controller.canStart}
+          onPress={() => void controller.start()}
           testID="timer-start-button"
           title="Start"
         />
         <Button
-          accessibilityLabel="Pause timer preview"
-          disabled
-          onPress={() => undefined}
+          accessibilityLabel="Pause focus session"
+          disabled={loading || controller.state !== 'running'}
+          onPress={() => void controller.pause()}
           style={styles.control}
           testID="timer-pause-button"
           title="Pause"
           variant="secondary"
         />
         <Button
-          accessibilityLabel="Resume timer preview"
-          disabled
-          onPress={() => undefined}
+          accessibilityLabel="Resume focus session"
+          disabled={loading || controller.state !== 'paused'}
+          onPress={() => void controller.resume()}
           style={styles.control}
           testID="timer-resume-button"
           title="Resume"
           variant="secondary"
         />
         <Button
-          accessibilityLabel="Stop timer preview"
-          disabled
-          onPress={() => undefined}
+          accessibilityLabel="Stop focus session"
+          disabled={
+            loading || (controller.state !== 'running' && controller.state !== 'paused')
+          }
+          onPress={confirmStop}
           style={styles.control}
           testID="timer-stop-button"
           title="Stop"
@@ -82,9 +156,21 @@ export function TimerScreen() {
         />
       </View>
 
-      <Text style={[theme.typography.body, { color: theme.colors.textSecondary, textAlign: 'center' }]}>
-        {timerPreview.notice}
-      </Text>
+      {controller.state === 'stopped' ? (
+        <Text
+          style={[
+            theme.typography.label,
+            { color: theme.colors.primary, textAlign: 'center' },
+          ]}>
+          Session saved · {formatElapsedMs(controller.elapsedMs)}
+        </Text>
+      ) : null}
+
+      {controller.error ? (
+        <Text style={[theme.typography.body, { color: theme.colors.textSecondary, textAlign: 'center' }]}>
+          {controller.error}
+        </Text>
+      ) : null}
     </ScreenContainer>
   );
 }
@@ -92,6 +178,9 @@ export function TimerScreen() {
 const styles = StyleSheet.create({
   content: {
     alignItems: 'center',
+  },
+  taskCard: {
+    alignItems: 'flex-start',
   },
   timerRing: {
     alignItems: 'center',

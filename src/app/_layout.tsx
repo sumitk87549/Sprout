@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { DatabaseProvider } from '@/lib/database';
 import { useTheme } from '@/theme';
 
 export default function RootLayout() {
@@ -13,23 +14,25 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <SafeAreaProvider>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: theme.colors.background },
-          }}>
-          <Stack.Screen
-            name="timer"
-            options={{
-              headerBackTitle: 'Today',
-              headerShown: true,
-              headerStyle: { backgroundColor: theme.colors.background },
-              headerTintColor: theme.colors.text,
-              headerTitleStyle: { color: theme.colors.text },
-              title: 'Focus Timer',
-            }}
-          />
-        </Stack>
+        <DatabaseProvider>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: theme.colors.background },
+            }}>
+            <Stack.Screen
+              name="timer"
+              options={{
+                headerBackTitle: 'Today',
+                headerShown: true,
+                headerStyle: { backgroundColor: theme.colors.background },
+                headerTintColor: theme.colors.text,
+                headerTitleStyle: { color: theme.colors.text },
+                title: 'Focus Timer',
+              }}
+            />
+          </Stack>
+        </DatabaseProvider>
         <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
       </SafeAreaProvider>
     </ThemeProvider>

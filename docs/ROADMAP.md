@@ -35,45 +35,43 @@ Scope:
 - Add reusable design-system components for screens, buttons, cards, stats, sections, tasks, and empty states.
 - Implement native bottom tabs for Today, Calendar, and Profile.
 - Implement the Today dashboard with daily summary, focus-session card, and mock tasks.
-- Implement a dedicated Focus Timer preview screen outside the tab navigator.
+- Implement a dedicated Focus Timer screen outside the tab navigator.
 - Implement the Calendar screen with month navigation, day selection, activity indicators, and mock session details.
 - Implement the Profile screen with identity placeholders, lifetime stats, weekly activity, and recent activity.
-- Keep all product data in isolated mock-data modules.
+- Keep product data in isolated mock-data modules.
 - Document the navigation map, screen responsibilities, and future UX direction in `docs/PRODUCT_UX.md`.
 
 Explicitly out of scope for this phase: timer logic, task persistence, completion workflow, photo proof, authentication, backend services, SQLite, and social/community features.
 
-## Phase 2 — Local data foundation and task model
+## Phase 2 — Reliable timer engine and local session persistence
+
+**Status:** Implemented; validated with TypeScript, ESLint, Jest/RNTL, Expo Doctor, and Expo exports. Device/background-kill testing was not performed in this environment.
+
+Scope:
+
+- Add `expo-sqlite` and `expo-crypto` at SDK 58-compatible versions.
+- Add `src/lib/database` with SQLite initialization, versioned idempotent migrations, schema constants, and a database provider/context.
+- Implement the `focus_sessions` table with timestamp fields, indexes, and a partial unique index allowing at most one running/paused session.
+- Add typed focus-session repository/service boundaries so UI never issues SQL.
+- Implement pure count-up domain logic for start, elapsed time, pause, resume, stop, clamping, and restoration from persisted timestamps.
+- Recover the active session on app launch/foreground from SQLite without duplicating sessions.
+- Convert `/timer` into a working count-up screen accepting `taskId`/`taskTitle` params, with Start/Pause/Resume/Stop controls and stop confirmation.
+- Replace Today mock focused-time/session stats with real local summaries and recent sessions while keeping task-completion stats mocked.
+- Add domain, repository, service, hook, recovery, and screen tests using injected clocks and database abstractions.
+
+Explicitly out of scope for this phase: task completion, completion notes, photo proof, task CRUD, authentication, backend services, notifications, Pomodoro countdowns, and Android foreground services.
+
+## Phase 3 — Task model and completion workflow
 
 Planned scope:
 
-- Introduce local-first persistence, likely SQLite through an Expo-compatible package.
-- Define task, session, note, and proof data models.
-- Build repositories or service boundaries for persistence.
-- Replace Today/Profile/Calendar mock data with repository-backed reads where appropriate.
-- Add task creation and selection UI.
-- Add automated tests for domain and persistence logic.
+- Introduce local task persistence and task CRUD/selection.
+- Replace remaining Today mock tasks with repository-backed tasks.
+- Add completion notes and optional photographic proof.
+- Save completed sessions to history and add history/session detail views.
+- Connect focus sessions to real task completion without treating a stopped timer as completion.
 
-## Phase 3 — Focus timer
-
-Planned scope:
-
-- Implement timer state transitions: idle, running, paused, stopped, completed.
-- Persist session timing accurately across app interruptions where practical.
-- Replace the disabled timer preview controls with the real timer experience.
-- Add session metadata and handoff into the completion workflow.
-- Add tests for timer behavior and edge cases.
-
-## Phase 4 — Completion workflow and history
-
-Planned scope:
-
-- Add completion notes.
-- Add optional photographic proof through an Expo-compatible media API.
-- Save completed sessions to history.
-- Add history and session detail views.
-
-## Phase 5 — Profile and calendar data integration
+## Phase 4 — Profile and calendar data integration
 
 Planned scope:
 
@@ -82,7 +80,7 @@ Planned scope:
 - Add summaries and filters for sessions and tasks.
 - Expand weekly/monthly productivity visualizations.
 
-## Phase 6 — Community and accountability
+## Phase 5 — Community and accountability
 
 Future direction only:
 
@@ -95,4 +93,4 @@ This phase requires a backend and explicit product/security approval before impl
 
 ## Current implementation status
 
-Phases 0, 0.1, and 1 are implemented. The app has a coherent mocked mobile UI for Today, Calendar, Profile, and the timer preview, but all product functionality remains intentionally unimplemented until the data, timer, and completion phases are approved.
+Phases 0, 0.1, 1, and 2 are implemented. The app has a coherent mobile UI for Today, Calendar, Profile, and a persistent count-up focus timer. Focus sessions and Today focus summaries are real local data; task completion, calendar activity, and profile statistics remain intentionally mocked until later phases.

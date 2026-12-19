@@ -7,18 +7,9 @@ export interface TodayTask {
   meta?: string;
 }
 
-export const todaySummary = {
-  focusedTimeLabel: '1h 25m',
+export const taskCompletionPreview = {
   completedTasks: 2,
-  focusSessions: 3,
   plannedTasks: 5,
-} as const;
-
-export const focusSessionPreview = {
-  taskTitle: 'Finish Sprout Phase 1 UI',
-  durationLabel: '25:00',
-  sessionLabel: 'Focus session',
-  helperText: 'Static timer preview — the timer engine is not connected yet.',
 } as const;
 
 export const todayTasks: TodayTask[] = [

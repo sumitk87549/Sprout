@@ -8,8 +8,8 @@ interface FocusTimerCardProps {
   durationLabel: string;
   sessionLabel: string;
   helperText?: string;
-  previewLabel?: string;
-  onPressPreview: () => void;
+  actionLabel?: string;
+  onPressAction: () => void;
 }
 
 export function FocusTimerCard({
@@ -17,8 +17,8 @@ export function FocusTimerCard({
   durationLabel,
   sessionLabel,
   helperText,
-  previewLabel = 'Preview Timer',
-  onPressPreview,
+  actionLabel = 'Start Focus',
+  onPressAction,
 }: FocusTimerCardProps) {
   const theme = useTheme();
 
@@ -51,11 +51,11 @@ export function FocusTimerCard({
         ) : null}
       </View>
       <Button
-        accessibilityLabel={previewLabel}
-        onPress={onPressPreview}
+        accessibilityLabel={actionLabel}
+        onPress={onPressAction}
         size="lg"
-        testID="preview-timer-button"
-        title={previewLabel}
+        testID="start-focus-button"
+        title={actionLabel}
       />
     </View>
   );

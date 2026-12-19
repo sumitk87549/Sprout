@@ -1,0 +1,115 @@
+import { randomUUID } from 'expo-crypto';
+
+import { getLocalDayRange } from '@/lib/date';
+import type { FocusSessionDaySummary, FocusSessionRecord } from '@/types';
+
+import {
+  createFocusSession,
+  getFocusSessionElapsedMs,
+  pauseFocusSession,
+  resumeFocusSession,
+  stopFocusSession,
+  systemTimerClock,
+  type TimerClock,
+} from '../domain/focus-session';
+import type { FocusSessionRepository } from './focus-session-repository';
+
+export class FocusSessionNotFoundError extends Error {
+  readonly sessionId: string;
+
+  constructor(sessionId: string) {
+    super('The focus session could not be found.');
+    this.name = 'FocusSessionNotFoundError';
+    this.sessionId = sessionId;
+  }
+}
+
+export interface StartFocusSessionInput {
+  taskId?: string | null;
+  taskTitle: string;
+}
+
+export interface FocusSessionService {
+  getActiveSession(): Promise<FocusSessionRecord | null>;
+  startSession(input: StartFocusSessionInput): Promise<FocusSessionRecord>;
+  pauseSession(id: string): Promise<FocusSessionRecord>;
+  resumeSession(id: string): Promise<FocusSessionRecord>;
+  stopSession(id: string): Promise<FocusSessionRecord>;
+  getDaySummary(day: Date): Promise<FocusSessionDaySummary>;
+}
+
+export function createFocusSessionService(
+  repository: FocusSessionRepository,
+  options: { clock?: TimerClock; createId?: () => string } = {},
+): FocusSessionService {
+  const clock = options.clock ?? systemTimerClock;
+  const createId = options.createId ?? randomUUID;
+
+  async function requireSession(id: string): Promise<FocusSessionRecord> {
+    const session = await repository.getSessionById(id);
+    if (!session) {
+      throw new FocusSessionNotFoundError(id);
+    }
+    return session;
+  }
+
+  return {
+    getActiveSession: () => repository.getActiveSession(),
+
+    async startSession(input) {
+      const taskTitle = input.taskTitle.trim();
+      if (!taskTitle) {
+        throw new Error('A task title is required to start a focus session.');
+      }
+
+      const session = createFocusSession({
+        id: createId(),
+        taskId: input.taskId ?? null,
+        taskTitle,
+        nowMs: clock(),
+      });
+      await repository.createSession(session);
+      return session;
+    },
+
+    async pauseSession(id) {
+      const current = await requireSession(id);
+      const next = pauseFocusSession(current, clock());
+      await repository.updateSession(next);
+      return next;
+    },
+
+    async resumeSession(id) {
+      const current = await requireSession(id);
+      const next = resumeFocusSession(current, clock());
+      await repository.updateSession(next);
+      return next;
+    },
+
+    async stopSession(id) {
+      const current = await requireSession(id);
+      const next = stopFocusSession(current, clock());
+      await repository.updateSession(next);
+      return next;
+    },
+
+    async getDaySummary(day) {
+      const { start, end } = getLocalDayRange(day);
+      const sessions = await repository.listSessionsStartedBetween(
+        start.toISOString(),
+        end.toISOString(),
+      );
+      const nowMs = clock();
+      const focusedMs = sessions.reduce(
+        (total, session) => total + getFocusSessionElapsedMs(session, nowMs),
+        0,
+      );
+
+      return {
+        focusedMs,
+        sessionCount: sessions.length,
+        recentSessions: sessions.slice(0, 5),
+      };
+    },
+  };
+}

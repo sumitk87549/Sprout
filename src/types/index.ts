@@ -2,6 +2,27 @@ import type { TextStyle } from 'react-native';
 
 export type ThemeName = 'light' | 'dark';
 export type TaskStatus = 'todo' | 'in-progress' | 'completed';
+export type FocusSessionStatus = 'running' | 'paused' | 'stopped';
+
+export interface FocusSessionRecord {
+  id: string;
+  taskId: string | null;
+  taskTitle: string;
+  startedAt: string;
+  pausedAt: string | null;
+  endedAt: string | null;
+  accumulatedPauseMs: number;
+  elapsedMs: number | null;
+  status: FocusSessionStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FocusSessionDaySummary {
+  focusedMs: number;
+  sessionCount: number;
+  recentSessions: FocusSessionRecord[];
+}
 
 export interface ThemeColors {
   background: string;

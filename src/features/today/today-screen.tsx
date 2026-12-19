@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
@@ -9,18 +10,48 @@ import { SectionHeader } from '@/components/section-header';
 import { SproutLogo } from '@/components/sprout-logo';
 import { StatCard } from '@/components/stat-card';
 import { TaskRow } from '@/components/task-row';
-import { formatLongDate, getGreeting } from '@/lib/date';
-import { focusSessionPreview, todaySummary, todayTasks } from '@/features/today/mock-data';
+import {
+  formatElapsedMs,
+  formatFocusedDuration,
+  formatLongDate,
+  getGreeting,
+} from '@/lib/date';
 import { useTheme } from '@/theme';
+
+import { useTodayFocusData } from './hooks/use-today-focus-data';
+import { taskCompletionPreview, todayTasks, type TodayTask } from './mock-data';
+import { RecentSessionRow } from './recent-session-row';
 
 interface TodayScreenProps {
   now?: Date;
+  refreshKey?: number;
 }
 
-export function TodayScreen({ now = new Date() }: TodayScreenProps) {
+export function TodayScreen({ now, refreshKey = 0 }: TodayScreenProps) {
   const router = useRouter();
   const theme = useTheme();
-  const openTimerPreview = () => router.push('/timer');
+  const [fallbackNow] = useState(() => new Date());
+  const currentNow = now ?? fallbackNow;
+  const { summary, loading, error } = useTodayFocusData({
+    day: currentNow,
+    refreshKey,
+  });
+
+  const selectedTask = todayTasks.find((task) => task.status === 'in-progress') ?? todayTasks[0];
+
+  const openTimer = (task?: TodayTask) => {
+    if (task) {
+      router.push({
+        pathname: '/timer',
+        params: { taskId: task.id, taskTitle: task.title },
+      });
+      return;
+    }
+    router.push('/timer');
+  };
+
+  const focusedTimeLabel = loading ? '…' : formatFocusedDuration(summary.focusedMs);
+  const focusSessionCountLabel = loading ? '…' : String(summary.sessionCount);
 
   return (
     <ScreenContainer>
@@ -38,36 +69,71 @@ export function TodayScreen({ now = new Date() }: TodayScreenProps) {
         </View>
       </View>
 
-      <ScreenHeader subtitle={formatLongDate(now)} title={getGreeting(now)} />
+      <ScreenHeader subtitle={formatLongDate(currentNow)} title={getGreeting(currentNow)} />
 
       <View style={styles.statsGrid}>
-        <StatCard label="Focused time" value={todaySummary.focusedTimeLabel} />
-        <StatCard label="Tasks completed" value={String(todaySummary.completedTasks)} />
+        <StatCard label="Focused time" value={focusedTimeLabel} />
         <StatCard
-          helper={`of ${todaySummary.plannedTasks} planned`}
+          helper={`of ${taskCompletionPreview.plannedTasks} planned · preview`}
+          label="Tasks completed"
+          value={String(taskCompletionPreview.completedTasks)}
+        />
+        <StatCard
+          helper="saved locally"
           label="Focus sessions"
-          value={String(todaySummary.focusSessions)}
+          value={focusSessionCountLabel}
         />
       </View>
 
+      {error ? (
+        <Text style={[theme.typography.caption, { color: theme.colors.textSecondary }]}>
+          {error}
+        </Text>
+      ) : null}
+
       <FocusTimerCard
-        durationLabel={focusSessionPreview.durationLabel}
-        helperText={focusSessionPreview.helperText}
-        onPressPreview={openTimerPreview}
-        sessionLabel={focusSessionPreview.sessionLabel}
-        taskTitle={focusSessionPreview.taskTitle}
+        actionLabel="Start Focus"
+        durationLabel={formatElapsedMs(0)}
+        helperText="Count-up timer · sessions save to this device."
+        onPressAction={() => openTimer(selectedTask)}
+        sessionLabel="Focus session"
+        taskTitle={selectedTask?.title ?? 'No task selected'}
       />
 
+      <SectionHeader title="Recent focus sessions" />
+      <View
+        style={[
+          styles.list,
+          {
+            backgroundColor: theme.colors.surface,
+            borderColor: theme.colors.border,
+            borderRadius: theme.radius.lg,
+            borderCurve: 'continuous',
+            paddingHorizontal: theme.spacing.md,
+          },
+        ]}>
+        {summary.recentSessions.length === 0 ? (
+          <EmptyState
+            body="Start a focus session to build local history."
+            title="No focus sessions yet"
+          />
+        ) : (
+          summary.recentSessions.map((session) => (
+            <RecentSessionRow key={session.id} now={currentNow} session={session} />
+          ))
+        )}
+      </View>
+
       <SectionHeader
-        actionAccessibilityLabel="Open timer preview"
-        actionLabel="Timer preview"
-        onActionPress={openTimerPreview}
+        actionAccessibilityLabel="Start focus session"
+        actionLabel="Start focus"
+        onActionPress={() => openTimer(selectedTask)}
         title="Today's tasks"
       />
 
       <View
         style={[
-          styles.taskList,
+          styles.list,
           {
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.border,
@@ -86,6 +152,7 @@ export function TodayScreen({ now = new Date() }: TodayScreenProps) {
             <TaskRow
               key={task.id}
               meta={task.meta}
+              onPress={() => openTimer(task)}
               status={task.status}
               testID={`today-task-${task.id}`}
               title={task.title}
@@ -111,7 +178,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 12,
   },
-  taskList: {
+  list: {
     borderWidth: StyleSheet.hairlineWidth,
     gap: 4,
     paddingVertical: 4,
