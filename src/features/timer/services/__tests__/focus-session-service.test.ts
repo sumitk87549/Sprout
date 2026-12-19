@@ -1,6 +1,6 @@
 import type { FocusSessionDaySummary, FocusSessionRecord } from '@/types';
 
-import type { TimerClock } from '../../domain/focus-session';
+import { getFocusSessionElapsedMs, type TimerClock } from '../../domain/focus-session';
 import {
   ActiveFocusSessionExistsError,
   type FocusSessionRepository,
@@ -49,6 +49,20 @@ class InMemoryFocusSessionRepository implements FocusSessionRepository {
       .filter((session) => session.taskId === taskId)
       .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
       .slice(0, limit);
+  }
+
+  async getTaskFocusStats(taskId: string, nowIso: string) {
+    const nowMs = Date.parse(nowIso);
+    const sessions = [...this.sessions.values()].filter(
+      (session) => session.taskId === taskId,
+    );
+    return {
+      focusedMs: sessions.reduce(
+        (total, session) => total + getFocusSessionElapsedMs(session, nowMs),
+        0,
+      ),
+      sessionCount: sessions.length,
+    };
   }
 
   async createSession(session: FocusSessionRecord): Promise<void> {
@@ -210,5 +224,40 @@ describe('focus session service', () => {
     expect(summary.sessionCount).toBe(1);
     expect(summary.focusedMs).toBe(30_000);
     expect(summary.recentSessions[0]?.taskTitle).toBe('Today');
+  });
+
+  it('aggregates every task session while bounding recent history', async () => {
+    const repository = new InMemoryFocusSessionRepository();
+    const baseMs = Date.UTC(2025, 0, 1, 9);
+
+    for (let index = 0; index < 105; index += 1) {
+      const startedMs = baseMs + index * 1_000;
+      const startedAt = new Date(startedMs).toISOString();
+      const endedAt = new Date(startedMs + 60_000).toISOString();
+      repository.sessions.set(`bulk-${index}`, {
+        id: `bulk-${index}`,
+        taskId: 'task-bulk',
+        taskTitle: 'Bulk task',
+        startedAt,
+        pausedAt: null,
+        endedAt,
+        accumulatedPauseMs: 0,
+        elapsedMs: 60_000,
+        status: 'stopped',
+        createdAt: startedAt,
+        updatedAt: endedAt,
+      });
+    }
+
+    const service = createService(repository, baseMs + 1_000_000);
+
+    const stats = await service.getTaskFocusStats('task-bulk');
+    const summary = await service.getTaskFocusSummary('task-bulk');
+
+    expect(stats).toEqual({ focusedMs: 6_300_000, sessionCount: 105 });
+    expect(summary.focusedMs).toBe(6_300_000);
+    expect(summary.sessionCount).toBe(105);
+    expect(summary.sessions).toHaveLength(5);
+    expect(summary.sessions[0]?.id).toBe('bulk-104');
   });
 });

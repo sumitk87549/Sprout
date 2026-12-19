@@ -21,6 +21,17 @@ export default function RootLayout() {
               contentStyle: { backgroundColor: theme.colors.background },
             }}>
             <Stack.Screen
+              name="tasks"
+              options={{
+                headerBackTitle: 'Today',
+                headerShown: true,
+                headerStyle: { backgroundColor: theme.colors.background },
+                headerTintColor: theme.colors.text,
+                headerTitleStyle: { color: theme.colors.text },
+                title: 'My Tasks',
+              }}
+            />
+            <Stack.Screen
               name="task/new"
               options={{
                 headerBackTitle: 'Today',

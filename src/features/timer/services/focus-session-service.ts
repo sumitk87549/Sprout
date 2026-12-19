@@ -4,6 +4,7 @@ import { getLocalDayRange } from '@/lib/date';
 import type {
   FocusSessionDaySummary,
   FocusSessionRecord,
+  TaskFocusStats,
   TaskFocusSummary,
 } from '@/types';
 
@@ -14,6 +15,7 @@ import {
   resumeFocusSession,
   stopFocusSession,
   systemTimerClock,
+  toIsoTimestamp,
   type TimerClock,
 } from '../domain/focus-session';
 import type { FocusSessionRepository } from './focus-session-repository';
@@ -28,6 +30,8 @@ export class FocusSessionNotFoundError extends Error {
   }
 }
 
+const TASK_FOCUS_RECENT_SESSION_LIMIT = 5;
+
 export interface StartFocusSessionInput {
   taskId?: string | null;
   taskTitle: string;
@@ -41,6 +45,7 @@ export interface FocusSessionService {
   stopSession(id: string): Promise<FocusSessionRecord>;
   getDaySummary(day: Date): Promise<FocusSessionDaySummary>;
   listSessionsForTask(taskId: string, limit?: number): Promise<FocusSessionRecord[]>;
+  getTaskFocusStats(taskId: string): Promise<TaskFocusStats>;
   getTaskFocusSummary(taskId: string): Promise<TaskFocusSummary>;
 }
 
@@ -127,17 +132,18 @@ export function createFocusSessionService(
 
     listSessionsForTask: (taskId, limit) => repository.listSessionsForTask(taskId, limit),
 
+    getTaskFocusStats: (taskId) =>
+      repository.getTaskFocusStats(taskId, toIsoTimestamp(clock())),
+
     async getTaskFocusSummary(taskId) {
-      const sessions = await repository.listSessionsForTask(taskId, 100);
-      const nowMs = clock();
-      const focusedMs = sessions.reduce(
-        (total, session) => total + getFocusSessionElapsedMs(session, nowMs),
-        0,
-      );
+      const [stats, sessions] = await Promise.all([
+        repository.getTaskFocusStats(taskId, toIsoTimestamp(clock())),
+        repository.listSessionsForTask(taskId, TASK_FOCUS_RECENT_SESSION_LIMIT),
+      ]);
 
       return {
-        focusedMs,
-        sessionCount: sessions.length,
+        focusedMs: stats.focusedMs,
+        sessionCount: stats.sessionCount,
         sessions,
       };
     },

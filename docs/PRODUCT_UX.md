@@ -4,7 +4,7 @@
 
 Sprout is a personal productivity and accountability app. The near-term workflow is: create or select a task, run a count-up focus session, optionally complete the task with a note and up to three photographic proofs, save the completion locally, and review tasks/sessions on Today while calendar and profile surfaces remain mocked.
 
-Phase 1 established the mobile UI foundation. Phase 2 made the focus timer real and added local SQLite persistence for focus sessions. Phase 3 added persistent tasks, explicit completion records, notes, and local photo evidence. Today’s focus stats, task lists, and completions-today count are real local data; calendar activity and profile statistics remain mocked until their phases.
+Phase 1 established the mobile UI foundation. Phase 2 made the focus timer real and added local SQLite persistence for focus sessions. Phase 3 added persistent tasks, explicit completion records, notes, and local photo evidence. Phase 3.0.1 added the My Tasks management surface for active, completed, and archived tasks. Today’s focus stats, task lists, completions-today count, and My Tasks filters are real local data; calendar scheduling/historical activity and profile statistics remain mocked until Phase 4.
 
 ## Navigation map
 
@@ -16,6 +16,7 @@ Root Stack
 │   ├── calendar    → Calendar
 │   └── profile     → Profile
 ├── timer           → Focus Timer, outside the tab bar
+├── tasks           → My Tasks (active, completed, archived)
 └── task/           → New, details, edit, and complete task routes
 ```
 
@@ -23,6 +24,7 @@ Root Stack
 - `src/app/(tabs)/_layout.tsx` owns the three native tab triggers.
 - `src/app/(tabs)/index.tsx` refreshes Today focus data when the tab regains focus.
 - `src/app/timer.tsx` accepts optional `taskId` and `taskTitle` params and presents the timer as a pushed screen with a back affordance.
+- `src/app/tasks.tsx` is the thin My Tasks route for status-filtered task management.
 - `src/app/task/{new,details,edit,complete}.tsx` are thin routes for task creation, details, editing, and completion; they accept an `id` param where needed.
 
 ## Screen responsibilities
@@ -41,8 +43,9 @@ The landing dashboard introduces Sprout, shows a contextual greeting and current
 - Recent saved focus sessions for the day.
 - An **Active tasks** list backed by SQLite with per-task **Focus** actions and row navigation to details.
 - A **Completed** section showing recent completed tasks; both sections have designed empty states.
+- A **My tasks** link that opens the full task-management screen without crowding the dashboard.
 
-Primary actions: create a task, open task details, start focus for an open task, or review completed tasks.
+Primary actions: create a task, open task details, start focus for an open task, review completed tasks, or open My Tasks for archived/completed management.
 
 ### Focus Timer
 
@@ -67,7 +70,7 @@ Route: `/task/details?id=<taskId>`.
 A repository-backed detail view for one task:
 
 - Title, description, status badge, created/updated timestamps.
-- Total focused time, focus-session count, and completion count.
+- Total focused time and complete focus-session count across all sessions, with recent history kept bounded for display.
 - Recent focus-session history and previous completion records with notes and photo thumbnails.
 - Actions matched to status: Start Focus Session, Edit, Complete, Reopen, and Archive.
 - Completed/archived tasks explain that they must be reopened before new focus sessions or completion.
@@ -84,6 +87,18 @@ The explicit completion workflow:
 - Processes images locally to JPEG and stores them under app-owned documents storage; photos never leave the device.
 - Save Completion is the only action that marks the task completed; Cancel leaves the task unchanged.
 - If a focus session is still active, the UI warns that saving will not stop the timer and asks for confirmation.
+
+### My Tasks
+
+Route: `/tasks`.
+
+A dedicated task-management screen backed by the task and focus-session services:
+
+- **Active**, **Completed**, and **Archived** filters query real SQLite records.
+- Each row shows the task title, description when present, status, original creation date, accumulated focused time, and complete focus-session count across all sessions.
+- Row press opens task details for completion/focus history.
+- Archived rows provide **Restore**; completed rows provide **Reopen**. Both use the existing reopen transition, preserving the task ID and all historical records.
+- Empty, loading, and error states are handled per filter.
 
 ### Calendar
 
@@ -119,10 +134,11 @@ No authentication, editing, or account functionality is implemented.
 2. User reviews real focused-time/session stats, active tasks, completed tasks, and completions today.
 3. User creates a task or opens an existing task’s details.
 4. User starts focus from Today, a task row, or task details; completed/archived tasks must be reopened first.
-5. User starts, pauses, resumes, or stops the count-up session; stopping asks for confirmation and saves the session locally without completing the task.
-6. User completes the task through the completion workflow, optionally adding a note and up to three photos.
-7. User returns to Today and sees updated task/completion state after the tab regains focus.
-8. User switches to **Calendar** or **Profile** to explore still-mocked history surfaces.
+5. User opens **My Tasks** to filter active, completed, or archived work, inspect history through details, restore an archived task, or reopen a completed task.
+6. User starts, pauses, resumes, or stops the count-up session; stopping asks for confirmation and saves the session locally without completing the task.
+7. User completes the task through the completion workflow, optionally adding a note and up to three photos.
+8. User returns to Today and sees updated task/completion state after the tab regains focus.
+9. User switches to **Calendar** or **Profile** to explore still-mocked history surfaces.
 
 ## Timer states and persistence
 
@@ -140,12 +156,12 @@ Mock data is isolated from screen components:
 - `src/features/calendar/mock-data.ts` — deterministic per-day activity generator.
 - `src/features/profile/mock-data.ts` — profile identity, stats, weekly chart points, and recent activity.
 
-Focus sessions, tasks, completions, and attachment metadata are no longer mocked: they are written to and read from SQLite through feature services and `src/lib/database`; photo binaries stay in app-owned file storage. When calendar/profile data arrives, repositories/services should replace the remaining mock modules behind the same UI boundaries.
+Focus sessions, tasks, completions, and attachment metadata are no longer mocked: they are written to and read from SQLite through feature services and `src/lib/database`; photo binaries stay in app-owned file storage. Calendar scheduling and historical activity integration are Phase 4 work; when that phase arrives, repositories/services should replace the remaining calendar/profile mock modules behind the same UI boundaries.
 
 ## Planned future interactions
 
 - History and session detail views.
-- Calendar projections and filters backed by persisted sessions/completions.
+- Phase 4 calendar scheduling and historical activity integration backed by persisted sessions/completions.
 - Profile editing once authentication exists.
 - Future shared communities, goals, and accountability features.
 - Optional cloud backup/sync only after an explicit backend phase is approved.

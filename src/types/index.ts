@@ -36,9 +36,12 @@ export interface TaskCompletionRecord {
   attachments: TaskCompletionAttachment[];
 }
 
-export interface TaskFocusSummary {
+export interface TaskFocusStats {
   focusedMs: number;
   sessionCount: number;
+}
+
+export interface TaskFocusSummary extends TaskFocusStats {
   sessions: FocusSessionRecord[];
 }
 

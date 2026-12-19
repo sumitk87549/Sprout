@@ -45,7 +45,8 @@
           "cameraPermission": "Sprout uses the camera only when you take a photo as completion proof.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": true

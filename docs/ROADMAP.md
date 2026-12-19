@@ -77,12 +77,26 @@ Scope:
 
 Explicitly out of scope for this phase: authentication, backend sync, calendar/profile history integration, notifications, social/community features, and destructive task deletion.
 
+## Phase 3.0.1 — Archived task management
+
+**Status:** Implemented; validated with TypeScript, ESLint, Jest/RNTL, Expo Doctor, and `git diff --check`. Device testing was not performed.
+
+Scope:
+
+- Add a **My Tasks** screen with Active, Completed, and Archived filters backed by SQLite task and focus-session services.
+- Show archived task title, description, status, original creation date, accumulated focused time, and focus-session count.
+- Restore archived tasks and reopen completed tasks through the existing task service so IDs, focus sessions, completion records, notes, and photo attachments are preserved.
+- Link My Tasks from Today and keep task details as the place to inspect completion/focus history.
+- Add screen and navigation tests for archived/completed retrieval, restore/reopen, details navigation, and remount persistence.
+
+Explicitly out of scope for this phase: calendar scheduling or historical activity integration, authentication, backend sync, notifications, social/community features, and destructive task deletion.
+
 ## Phase 4 — Profile and calendar data integration
 
 Planned scope:
 
 - Replace profile placeholders with real account/profile data once authentication exists.
-- Populate calendar activity from persisted sessions and completions.
+- Implement calendar scheduling and historical activity integration from persisted focus sessions and task completions.
 - Add summaries and filters for sessions and tasks.
 - Expand weekly/monthly productivity visualizations.
 
@@ -99,4 +113,4 @@ This phase requires a backend and explicit product/security approval before impl
 
 ## Current implementation status
 
-Phases 0, 0.1, 1, 2, and 3 are implemented. The app has a coherent mobile UI for Today, Calendar, Profile, task management/completion, and a persistent count-up focus timer. Focus sessions, tasks, completions, and local photo evidence are real on-device data; calendar activity and profile statistics remain intentionally mocked until later phases.
+Phases 0, 0.1, 1, 2, 3, and 3.0.1 are implemented. The app has a coherent mobile UI for Today, Calendar, Profile, task management/completion, archived-task restore/reopen, and a persistent count-up focus timer. Focus sessions, tasks, completions, and local photo evidence are real on-device data; calendar scheduling/historical activity and profile statistics remain intentionally mocked until Phase 4.

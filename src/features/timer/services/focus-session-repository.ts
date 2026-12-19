@@ -1,6 +1,6 @@
 import type { SQLiteBindParams, SQLiteDatabase, SQLiteRunResult } from 'expo-sqlite';
 
-import type { FocusSessionRecord, FocusSessionStatus } from '@/types';
+import type { FocusSessionRecord, FocusSessionStatus, TaskFocusStats } from '@/types';
 
 export interface FocusSessionDatabase {
   getFirstAsync<T>(source: string, params: SQLiteBindParams): Promise<T | null>;
@@ -18,6 +18,7 @@ export interface FocusSessionRepository {
     limit?: number,
   ): Promise<FocusSessionRecord[]>;
   listSessionsForTask(taskId: string, limit?: number): Promise<FocusSessionRecord[]>;
+  getTaskFocusStats(taskId: string, nowIso: string): Promise<TaskFocusStats>;
   createSession(session: FocusSessionRecord): Promise<void>;
   updateSession(session: FocusSessionRecord): Promise<void>;
 }
@@ -164,6 +165,52 @@ async function listFocusSessionsForTask(
   return rows.map(mapFocusSessionRow);
 }
 
+async function getTaskFocusStats(
+  db: FocusSessionDatabase,
+  taskId: string,
+  nowIso: string,
+): Promise<TaskFocusStats> {
+  const row = await db.getFirstAsync<{ session_count: number; focused_ms: number | null }>(
+    `WITH current_now(now_value) AS (SELECT ?)
+     SELECT COUNT(*) AS session_count,
+            SUM(
+              CASE
+                WHEN status = 'stopped' THEN COALESCE(
+                  elapsed_ms,
+                  MAX(
+                    0,
+                    (julianday(COALESCE(ended_at, now_value)) - julianday(started_at)) * 86400000
+                      - MAX(0, accumulated_pause_ms)
+                  )
+                )
+                WHEN status = 'paused' THEN
+                  CASE
+                    WHEN paused_at IS NULL THEN 0
+                    ELSE MAX(
+                      0,
+                      (julianday(paused_at) - julianday(started_at)) * 86400000
+                        - MAX(0, accumulated_pause_ms)
+                    )
+                  END
+                WHEN status = 'running' THEN MAX(
+                  0,
+                  (julianday(now_value) - julianday(started_at)) * 86400000
+                    - MAX(0, accumulated_pause_ms)
+                )
+                ELSE 0
+              END
+            ) AS focused_ms
+     FROM focus_sessions, current_now
+     WHERE task_id = ?`,
+    [nowIso, taskId],
+  );
+
+  return {
+    focusedMs: Math.max(0, Math.round(Number(row?.focused_ms ?? 0))),
+    sessionCount: Number(row?.session_count ?? 0),
+  };
+}
+
 async function insertFocusSession(
   db: FocusSessionDatabase,
   session: FocusSessionRecord,
@@ -241,6 +288,7 @@ export function createSqliteFocusSessionRepository(
     listSessionsStartedBetween: (startIso, endIso, limit) =>
       listFocusSessionsStartedBetween(db, startIso, endIso, limit),
     listSessionsForTask: (taskId, limit) => listFocusSessionsForTask(db, taskId, limit),
+    getTaskFocusStats: (taskId, nowIso) => getTaskFocusStats(db, taskId, nowIso),
     async createSession(session) {
       await db.withExclusiveTransactionAsync(async (txn) => {
         const activeSession = await getActiveFocusSession(txn);

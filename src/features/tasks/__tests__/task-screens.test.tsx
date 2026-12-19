@@ -1,15 +1,16 @@
 import { Alert } from 'react-native';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { useRouter } from 'expo-router';
 
 import type { FocusSessionService } from '@/features/timer/services/focus-session-service';
 import { TaskCompletionScreen } from '@/features/tasks/task-completion-screen';
 import { TaskDetailsScreen } from '@/features/tasks/task-details-screen';
 import { TaskFormScreen } from '@/features/tasks/task-form-screen';
+import { MyTasksScreen } from '@/features/tasks/my-tasks-screen';
 import type { CompletionEvidenceService, ProcessedEvidencePhoto } from '@/features/tasks/services/completion-evidence';
 import type { TaskCompletionService } from '@/features/tasks/services/completion-service';
 import type { TaskService } from '@/features/tasks/services/task-service';
-import type { TaskRecord } from '@/types';
+import type { FocusSessionRecord, TaskRecord, TaskStatus } from '@/types';
 
 jest.mock('expo-router', () => ({
   useRouter: jest.fn(),
@@ -59,6 +60,7 @@ function focusService(overrides: Partial<FocusSessionService> = {}): FocusSessio
     stopSession: jest.fn(),
     getDaySummary: jest.fn(async () => ({ focusedMs: 0, sessionCount: 0, recentSessions: [] })),
     listSessionsForTask: jest.fn(async () => []),
+    getTaskFocusStats: jest.fn(async () => ({ focusedMs: 0, sessionCount: 0 })),
     getTaskFocusSummary: jest.fn(async () => ({ focusedMs: 0, sessionCount: 0, sessions: [] })),
     ...overrides,
   };
@@ -170,6 +172,43 @@ describe('task screens', () => {
     expect(service.reopenTask).toHaveBeenCalledWith('task-1');
   });
 
+  it('shows aggregate focus totals separately from bounded recent sessions', async () => {
+    const recentSession: FocusSessionRecord = {
+      id: 'recent-1',
+      taskId: 'task-1',
+      taskTitle: 'Write Phase 3 tests',
+      startedAt: '2025-01-01T09:00:00.000Z',
+      pausedAt: null,
+      endedAt: '2025-01-01T09:30:00.000Z',
+      accumulatedPauseMs: 0,
+      elapsedMs: 1_800_000,
+      status: 'stopped',
+      createdAt: '2025-01-01T09:00:00.000Z',
+      updatedAt: '2025-01-01T09:30:00.000Z',
+    };
+    const focus = focusService({
+      getTaskFocusSummary: jest.fn(async () => ({
+        focusedMs: 6_300_000,
+        sessionCount: 105,
+        sessions: [recentSession],
+      })),
+    });
+
+    await render(
+      <TaskDetailsScreen
+        taskId="task-1"
+        taskService={taskService()}
+        focusService={focus}
+        completionService={completionService()}
+      />,
+    );
+
+    expect(await screen.findByText('105')).toBeTruthy();
+    expect(screen.getByText('1h 45m')).toBeTruthy();
+    expect(screen.getByText('30m · Saved')).toBeTruthy();
+    expect(focus.getTaskFocusSummary).toHaveBeenCalledWith('task-1');
+  });
+
   it('saves a completion with a note and photo through the completion service', async () => {
     const completions = completionService();
     const evidence = evidenceService({
@@ -203,5 +242,122 @@ describe('task screens', () => {
       expect.any(String),
       expect.any(Array),
     );
+  });
+
+  it('lists archived tasks with history metadata and restores one', async () => {
+    const archived = task({
+      id: 'archived-1',
+      title: 'Old launch plan',
+      description: 'Keep the historical record',
+      status: 'archived',
+      createdAt: '2024-12-01T09:00:00.000Z',
+      updatedAt: '2025-01-02T09:00:00.000Z',
+    });
+    const service = taskService({
+      listTasks: jest.fn(async (status?: TaskStatus) =>
+        status === 'archived' ? [archived] : [],
+      ),
+      reopenTask: jest.fn(async () => task({ id: archived.id, status: 'open' })),
+    });
+    const focus = focusService({
+      getTaskFocusStats: jest.fn(async (taskId: string) =>
+        taskId === archived.id
+          ? { focusedMs: 3_600_000, sessionCount: 120 }
+          : { focusedMs: 0, sessionCount: 0 },
+      ),
+    });
+
+    await render(<MyTasksScreen taskService={service} focusService={focus} />);
+    await fireEvent.press(screen.getByTestId('my-tasks-filter-archived'));
+
+    const row = await screen.findByTestId('my-tasks-task-archived-1');
+    expect(within(row).getByText('Old launch plan')).toBeTruthy();
+    expect(within(row).getByText('Keep the historical record')).toBeTruthy();
+    expect(within(row).getByText('Archived')).toBeTruthy();
+    expect(within(row).getByText(/Created /)).toBeTruthy();
+    expect(within(row).getByText('1h focused · 120 sessions')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('my-tasks-restore-archived-1'));
+    expect(service.reopenTask).toHaveBeenCalledWith('archived-1');
+  });
+
+  it('lists completed tasks, reopens one, and opens details', async () => {
+    const completed = task({
+      id: 'completed-1',
+      title: 'Finished migration',
+      status: 'completed',
+      createdAt: '2025-01-01T09:00:00.000Z',
+      updatedAt: '2025-01-02T09:00:00.000Z',
+    });
+    const service = taskService({
+      listTasks: jest.fn(async (status?: TaskStatus) =>
+        status === 'completed' ? [completed] : [],
+      ),
+      reopenTask: jest.fn(async () => task({ id: completed.id, status: 'open' })),
+    });
+
+    await render(<MyTasksScreen taskService={service} focusService={focusService()} />);
+    await fireEvent.press(screen.getByTestId('my-tasks-filter-completed'));
+
+    const row = await screen.findByTestId('my-tasks-task-completed-1');
+    expect(within(row).getByText('Finished migration')).toBeTruthy();
+    expect(within(row).getByText('Completed')).toBeTruthy();
+
+    await fireEvent.press(row);
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/task/details',
+      params: { id: 'completed-1' },
+    });
+
+    await fireEvent.press(screen.getByTestId('my-tasks-reopen-completed-1'));
+    expect(service.reopenTask).toHaveBeenCalledWith('completed-1');
+  });
+
+  it('keeps a restored archived task available after remounting My Tasks', async () => {
+    const archived = task({
+      id: 'archived-1',
+      title: 'Restore me later',
+      status: 'archived',
+      createdAt: '2024-12-01T09:00:00.000Z',
+      updatedAt: '2025-01-02T09:00:00.000Z',
+    });
+    const records = new Map<string, TaskRecord>([[archived.id, archived]]);
+    const service = taskService({
+      listTasks: jest.fn(async (status?: TaskStatus) =>
+        [...records.values()].filter((record) => !status || record.status === status),
+      ),
+      getTask: jest.fn(async (id: string) => records.get(id) ?? null),
+      reopenTask: jest.fn(async (id: string) => {
+        const current = records.get(id);
+        if (!current) {
+          throw new Error('Task not found');
+        }
+        const next = {
+          ...current,
+          status: 'open' as const,
+          updatedAt: '2025-01-03T09:00:00.000Z',
+        };
+        records.set(id, next);
+        return next;
+      }),
+    });
+    const focus = focusService();
+
+    const first = await render(<MyTasksScreen taskService={service} focusService={focus} />);
+    await fireEvent.press(screen.getByTestId('my-tasks-filter-archived'));
+    await fireEvent.press(await screen.findByTestId('my-tasks-restore-archived-1'));
+    expect(service.reopenTask).toHaveBeenCalledWith('archived-1');
+    first.unmount();
+
+    await render(<MyTasksScreen taskService={service} focusService={focus} />);
+    await fireEvent.press(screen.getByTestId('my-tasks-filter-open'));
+
+    expect(await screen.findByText('Restore me later')).toBeTruthy();
+    expect(screen.queryByTestId('my-tasks-restore-archived-1')).toBeNull();
+    expect(records.get('archived-1')).toMatchObject({
+      id: 'archived-1',
+      status: 'open',
+      updatedAt: '2025-01-03T09:00:00.000Z',
+    });
   });
 });

@@ -149,6 +149,12 @@ describe('TodayScreen', () => {
 
     await render(<TodayScreen now={new Date(2025, 5, 15, 9)} />);
 
+    expect(screen.getByText('No active tasks')).toBeTruthy();
+    expect(
+      screen.getByText("You've cleared your current tasks. Create a new task whenever you're ready."),
+    ).toBeTruthy();
+    expect(screen.getByText('Add task')).toBeTruthy();
+
     await fireEvent.press(screen.getByTestId('start-focus-button'));
 
     expect(mockPush).toHaveBeenCalledWith('/task/new');
@@ -185,5 +191,13 @@ describe('TodayScreen', () => {
       pathname: '/task/details',
       params: { id: 'task-2' },
     });
+  });
+
+  it('opens My Tasks from the Today dashboard', async () => {
+    await render(<TodayScreen now={new Date(2025, 5, 15, 9)} />);
+
+    await fireEvent.press(screen.getByTestId('open-my-tasks'));
+
+    expect(mockPush).toHaveBeenCalledWith('/tasks');
   });
 });

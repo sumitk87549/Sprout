@@ -164,4 +164,22 @@ describe('sqlite focus session repository', () => {
       10,
     ]);
   });
+
+  it('aggregates task focus stats without a recent-session limit', async () => {
+    const db = new FakeSqliteDatabase();
+    db.firstRow = { session_count: 105, focused_ms: 6_300_000.4 };
+    const repository = createSqliteFocusSessionRepository(db as unknown as SQLiteDatabase);
+
+    const stats = await repository.getTaskFocusStats(
+      'task-1',
+      '2025-01-02T00:00:00.000Z',
+    );
+
+    expect(stats).toEqual({ focusedMs: 6_300_000, sessionCount: 105 });
+    const query = db.queries[0];
+    expect(query?.source).toContain('COUNT(*) AS session_count');
+    expect(query?.source).toContain('SUM(');
+    expect(query?.source).not.toContain('LIMIT');
+    expect(query?.params).toEqual(['2025-01-02T00:00:00.000Z', 'task-1']);
+  });
 });

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
+import { Button } from '@/components/button';
 import { EmptyState } from '@/components/empty-state';
 import { FocusTimerCard } from '@/components/focus-timer-card';
 import { ScreenContainer } from '@/components/screen-container';
@@ -78,13 +79,14 @@ export function TodayScreen({
   };
 
   const openNewTask = () => router.push('/task/new');
+  const openMyTasks = () => router.push('/tasks');
 
   const focusedTimeLabel = loading ? '…' : formatFocusedDuration(summary.focusedMs);
   const focusSessionCountLabel = loading ? '…' : String(summary.sessionCount);
   const tasksCompletedLabel = tasks.loading ? '…' : String(tasks.completedTodayCount);
 
   return (
-    <ScreenContainer>
+    <ScreenContainer contentContainerStyle={{ paddingBottom: theme.spacing.xxl }}>
       <View style={styles.brandRow}>
         <SproutLogo
           backgroundColor={theme.colors.primarySoft}
@@ -110,6 +112,15 @@ export function TodayScreen({
           value={focusSessionCountLabel}
         />
       </View>
+
+      <Button
+        accessibilityLabel="Open My Tasks"
+        onPress={openMyTasks}
+        style={styles.myTasksButton}
+        testID="open-my-tasks"
+        title="My tasks"
+        variant="ghost"
+      />
 
       {error ? (
         <Text style={[theme.typography.caption, { color: theme.colors.textSecondary }]}>
@@ -181,12 +192,8 @@ export function TodayScreen({
           <EmptyState body="Fetching your local tasks." title="Loading tasks" />
         ) : tasks.openTasks.length === 0 ? (
           <EmptyState
-            body={
-              tasks.completedTasks.length > 0
-                ? 'Completed tasks are listed below.'
-                : 'Create a task to start your first focus session.'
-            }
-            title={tasks.completedTasks.length > 0 ? 'No active tasks' : 'No tasks yet'}
+            body="You've cleared your current tasks. Create a new task whenever you're ready."
+            title="No active tasks"
           />
         ) : (
           tasks.openTasks.map((task) => (
@@ -255,5 +262,9 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     gap: 4,
     paddingVertical: 4,
+  },
+  myTasksButton: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 0,
   },
 });
